@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Knowledge Hub backend: Markdown content engine, full-text search, Git sync, Agent provider",
-  "engines": { "node": ">=22.6" },
+  "engines": {
+    "node": ">=22.6"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "node --experimental-strip-types --watch src/index.ts",
@@ -30,5 +32,6 @@
     "@types/node": "^22.15.3",
     "@types/sanitize-html": "^2.16.0",
     "typescript": "^5.9.3"
-  }
+  },
+  "license": "GPL-3.0-or-later"
 }

@@ -20,10 +20,26 @@
 - **Git 同步**：只 Fetch，不 Push；bare 镜像 + `git archive` 导出 + 原子符号链接切换，不会 merge/reset，也不会覆盖本地修改。
 - **轻量**：Node.js 22，无原生模块、无数据库、无 Redis、无向量库；内存索引 + gzip 快照。
 
+## 用 AI Agent 安装
+
+仓库自带 [`AGENTS.md`](AGENTS.md)，其中「安装与部署」一节是写给 AI 编程助手执行的分步说明。可以把仓库交给 Pi / Claude Code / Codex 等 Agent，并直接说：
+
+> 读 README.md 和 AGENTS.md，按「安装与部署」把 Knowledge Hub 装好，配置文件按我的 Markdown 目录修改，然后跑自检。
+
+Agent 会负责：安装依赖、构建、复制并修改 `config/config.yaml`、建立索引、启动服务、执行 `config:check` / `/api/v1/health` 自检。
+配置要点（Agent 也会从 `AGENTS.md` 读到）：
+
+- `space.root` 指向你的 Markdown 目录；`space.exclude.dirs` 用来排除 `.git`、`.venv`、`tools` 等非内容目录。
+- `server.host` / `server.port`、`app.base_url`、`app.base_path`（反向代理子路径）。
+- Git 同步（`space.git`）与 Agent 问答（`agent`）都是可选的，不装也能正常阅读和搜索。
+- Git Token / 模型 API Key 只写环境变量名（`token_env` / `api_key_env`），真实值放 `.env` 或 systemd `Environment=`，不会进入前端或日志。
+- 可以让 Agent 顺带配置 systemd 服务或 Docker Compose，见 [docs/DEPLOY.md](docs/DEPLOY.md)。
+
 ## 快速开始
 
 ```bash
-git clone <repo> knowledge-hub && cd knowledge-hub
+git clone https://github.com/wzk0/knowledge-hub.git
+cd knowledge-hub
 npm run setup
 cp config/config.example.yaml config/config.yaml
 cp .env.example .env                 # 可选：Git Token / Agent Key
@@ -92,4 +108,6 @@ scripts/e2e.mjs  浏览器端到端冒烟（CDP，无额外依赖）
 
 ## 许可
 
-私有项目，未附许可文件。使用前请与作者确认。
+本项目以 **GNU General Public License v3.0 or later（GPL-3.0-or-later）** 发布，完整条款见 [LICENSE](LICENSE)。
+
+你可以自由使用、修改和再分发；若分发修改后的版本，需同样以 GPLv3 开放源代码。

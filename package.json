@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "description": "Markdown-first, self-hosted knowledge base with full-text search, local favorites and an optional server-side agent",
-  "engines": { "node": ">=22.6" },
+  "engines": {
+    "node": ">=22.6"
+  },
   "scripts": {
     "setup": "npm --prefix backend install && npm --prefix frontend install",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
@@ -19,5 +21,6 @@
     "search": "node backend/dist/cli.js search",
     "backup:now": "node backend/dist/cli.js backup:now",
     "docs:config": "node backend/dist/cli.js gen:docs"
-  }
+  },
+  "license": "GPL-3.0-or-later"
 }
