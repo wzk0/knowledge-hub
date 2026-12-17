@@ -42,6 +42,12 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
   }, [refresh]);
 
   const visible = useMemo(() => filterFavorites(items, { query }), [items, query]);
+  // Copy/export follow the selection when there is one; otherwise everything.
+  const targets = useMemo(
+    () => (selected.size > 0 ? items.filter((favorite) => selected.has(favorite.id)) : items),
+    [items, selected],
+  );
+  const scopeLabel = selected.size > 0 ? `选中的 ${targets.length} 条` : `全部 ${targets.length} 条`;
 
   const openFavorite = (favorite: Favorite) => {
     onClose();
@@ -85,13 +91,13 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
   };
 
   const exportAll = () => {
-    if (items.length === 0) {
-      toast('还没有收藏可以导出', 'info');
+    if (targets.length === 0) {
+      toast('没有可导出的收藏', 'info');
       return;
     }
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadJson(`knowledge-hub-favorites-${stamp}.json`, buildExport(sortFavorites(items)));
-    toast(`已导出 ${items.length} 条收藏`, 'success');
+    downloadJson(`knowledge-hub-favorites-${stamp}.json`, buildExport(sortFavorites(targets)));
+    toast(`已导出${scopeLabel}`, 'success');
   };
 
   const applyImport = async (text: string) => {
@@ -116,14 +122,14 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
   };
 
   const copyForClipboard = async () => {
-    if (items.length === 0) {
-      toast('还没有收藏可以复制', 'info');
+    if (targets.length === 0) {
+      toast('没有可复制的收藏', 'info');
       return;
     }
     try {
-      const { payload } = await encodeFavoritesForClipboard(items);
+      const { payload } = await encodeFavoritesForClipboard(targets);
       await navigator.clipboard.writeText(payload);
-      toast(`已复制 ${items.length} 条收藏（压缩编码 ${payload.length} 字符）`, 'success');
+      toast(`已复制${scopeLabel}（压缩编码 ${payload.length} 字符）`, 'success');
     } catch (err) {
       toast(`复制失败：${(err as Error).message}`, 'error');
     }
@@ -174,13 +180,19 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="drawer-actions">
-          <button type="button" className="btn ghost small" onClick={() => void copyForClipboard()} disabled={items.length === 0} title="复制压缩编码到剪贴板">
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => void copyForClipboard()}
+            disabled={targets.length === 0}
+            title={`复制${scopeLabel}到剪贴板（压缩编码）`}
+          >
             <ClipboardCopyIcon /> 复制
           </button>
           <button type="button" className="btn ghost small" onClick={() => void pasteFromClipboard()} title="从剪贴板读取压缩编码并导入">
             <ClipboardPasteIcon /> 粘贴
           </button>
-          <button type="button" className="btn ghost small" onClick={exportAll} disabled={items.length === 0}>
+          <button type="button" className="btn ghost small" onClick={exportAll} disabled={targets.length === 0} title={`导出${scopeLabel}为 JSON`}>
             <DownloadIcon /> 导出 JSON
           </button>
           <button type="button" className="btn ghost small" onClick={() => fileRef.current?.click()}>
