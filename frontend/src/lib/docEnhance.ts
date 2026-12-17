@@ -125,6 +125,23 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
     return;
   }
   const dark = document.documentElement.dataset.theme === 'dark';
+  const mindmapScale = dark
+    ? {
+        cScale0: '#2b2a26', cScale1: '#33322d', cScale2: '#3b3a34', cScale3: '#44423b',
+        cScale4: '#2e2d28', cScale5: '#36352f', cScale6: '#3e3d36', cScale7: '#47453d',
+        cScale8: '#312f2a', cScale9: '#393832', cScale10: '#414038', cScale11: '#4a483f',
+        cScaleLabel0: '#ededed', cScaleLabel1: '#ededed', cScaleLabel2: '#ededed', cScaleLabel3: '#ededed',
+        cScaleLabel4: '#ededed', cScaleLabel5: '#ededed', cScaleLabel6: '#ededed', cScaleLabel7: '#ededed',
+        cScaleLabel8: '#ededed', cScaleLabel9: '#ededed', cScaleLabel10: '#ededed', cScaleLabel11: '#ededed',
+      }
+    : {
+        cScale0: '#f1eee8', cScale1: '#eae6de', cScale2: '#e3ded4', cScale3: '#dcd6ca',
+        cScale4: '#efece5', cScale5: '#e8e4dc', cScale6: '#e1dcd2', cScale7: '#dad4c8',
+        cScale8: '#f3f0ea', cScale9: '#ece8e0', cScale10: '#e5e0d6', cScale11: '#ded8cc',
+        cScaleLabel0: '#1a1a1a', cScaleLabel1: '#1a1a1a', cScaleLabel2: '#1a1a1a', cScaleLabel3: '#1a1a1a',
+        cScaleLabel4: '#1a1a1a', cScaleLabel5: '#1a1a1a', cScaleLabel6: '#1a1a1a', cScaleLabel7: '#1a1a1a',
+        cScaleLabel8: '#1a1a1a', cScaleLabel9: '#1a1a1a', cScaleLabel10: '#1a1a1a', cScaleLabel11: '#1a1a1a',
+      };
   const themeVariables = dark
     ? {
         fontFamily: 'inherit',
@@ -143,6 +160,7 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
         clusterBorder: '#333333',
         edgeLabelBackground: '#1a1a1a',
         titleColor: '#ededed',
+        ...mindmapScale,
       }
     : {
         fontFamily: 'inherit',
@@ -161,27 +179,25 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
         clusterBorder: '#e4e0d8',
         edgeLabelBackground: '#fbfaf7',
         titleColor: '#1a1a1a',
+        ...mindmapScale,
       };
-  try {
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: 'base',
-      securityLevel: 'strict',
-      fontFamily: 'inherit',
-      themeVariables,
-      mindmap: { padding: 16 },
-      flowchart: { htmlLabels: true, curve: 'basis' },
-    });
-  } catch {
-    /* keep previous config */
-  }
   for (const block of blocks) {
     const source = decodeBase64(block.dataset.mermaid ?? '');
     if (!source.trim()) continue;
-    const id = `mermaid-${++renderSeq}`;
+    const isMindmap = /^\s*mindmap\b/i.test(source);
     try {
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: 'base',
+        securityLevel: 'strict',
+        fontFamily: 'inherit',
+        themeVariables: { ...themeVariables, fontSize: isMindmap ? '16px' : '14px' },
+        mindmap: { padding: 14, maxNodeWidth: 180 },
+        flowchart: { htmlLabels: true, curve: 'basis' },
+      });
+      const id = `mermaid-${++renderSeq}`;
       const { svg } = await mermaid.render(id, source);
-      mountMermaidViewer(block, svg);
+      mountMermaidViewer(block, svg, isMindmap);
     } catch (err) {
       block.classList.add('mermaid-error');
       const notice = document.createElement('p');
@@ -195,7 +211,7 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
 }
 
 /** Zoomable / pannable / fullscreen viewer around a rendered Mermaid SVG. */
-function mountMermaidViewer(block: HTMLElement, svgMarkup: string): void {
+function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap = false): void {
   const viewer = document.createElement('div');
   viewer.className = 'mermaid-viewer';
 
@@ -283,9 +299,10 @@ function mountMermaidViewer(block: HTMLElement, svgMarkup: string): void {
     canvas.scrollTop = 0;
   };
 
-  // Start readable: fit large diagrams but never below 60% (pan/zoom from there).
+  // Flowcharts start fitted (never below 60%); mindmaps start at 100% so the
+  // labels stay crisp and the reader pans instead of reading a shrunken map.
   requestAnimationFrame(() => {
-    applyZoom(initialZoom());
+    applyZoom(isMindmap ? 1 : initialZoom());
     canvas.scrollLeft = Math.max(0, (natural.width * zoom - canvas.clientWidth) / 2);
   });
 
