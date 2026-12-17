@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TocEntry } from '../lib/types';
 
 interface TocProps {
@@ -8,10 +8,44 @@ interface TocProps {
   smoothScroll: boolean;
 }
 
+/**
+ * Right-hand outline.
+ *
+ * The page scroll and this panel's scroll are deliberately decoupled: while a
+ * TOC link animates the article, the highlight stays on the clicked entry (it
+ * does not flicker through every heading passed on the way), and the panel only
+ * follows the active entry once scrolling has settled.
+ */
 export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocProps) {
   const visible = entries.filter((entry) => entry.depth >= minDepth && entry.depth <= depth && entry.text);
   const [active, setActive] = useState<string>('');
+  const asideRef = useRef<HTMLElement | null>(null);
   const frame = useRef<number | null>(null);
+  const settleTimer = useRef<number | null>(null);
+  const followTimer = useRef<number | null>(null);
+  const locked = useRef(false);
+  const unlockTimer = useRef<number | null>(null);
+  const activeRef = useRef('');
+
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+
+  /** Bring the active link into view inside the panel, smoothly and only when needed. */
+  const followActive = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const aside = asideRef.current;
+    if (!aside) return;
+    const id = activeRef.current;
+    if (!id) return;
+    const link = aside.querySelector<HTMLElement>(`a[data-id="${CSS.escape(id)}"]`);
+    if (!link) return;
+    const asideRect = aside.getBoundingClientRect();
+    const linkRect = link.getBoundingClientRect();
+    const margin = 24;
+    if (linkRect.top >= asideRect.top + margin && linkRect.bottom <= asideRect.bottom - margin) return;
+    const target = aside.scrollTop + (linkRect.top - asideRect.top) - asideRect.height / 2 + linkRect.height / 2;
+    aside.scrollTo({ top: Math.max(0, target), behavior });
+  }, []);
 
   useEffect(() => {
     const headings = visible
@@ -20,6 +54,7 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
     if (headings.length === 0) return;
 
     const update = () => {
+      if (locked.current) return;
       const offset = 96;
       let current = headings[0]?.id ?? '';
       for (const heading of headings) {
@@ -27,45 +62,119 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
       }
       setActive(current);
     };
+
+    const scheduleFollow = () => {
+      if (followTimer.current !== null) window.clearTimeout(followTimer.current);
+      followTimer.current = window.setTimeout(() => {
+        followTimer.current = null;
+        followActive('smooth');
+      }, 280);
+    };
+
+    /** While a TOC link is animating the page, wait for movement to stop completely. */
     const onScroll = () => {
+      if (locked.current) {
+        if (unlockTimer.current !== null) window.clearTimeout(unlockTimer.current);
+        unlockTimer.current = window.setTimeout(() => {
+          unlockTimer.current = null;
+          locked.current = false;
+          update();
+          followActive('smooth');
+        }, 140);
+        return;
+      }
+      if (settleTimer.current !== null) {
+        window.clearTimeout(settleTimer.current);
+        settleTimer.current = null;
+      }
       if (frame.current !== null) return;
       frame.current = requestAnimationFrame(() => {
         frame.current = null;
         update();
+        scheduleFollow();
       });
     };
+
+    const onScrollEnd = () => {
+      if (unlockTimer.current !== null) {
+        window.clearTimeout(unlockTimer.current);
+        unlockTimer.current = null;
+      }
+      if (locked.current) {
+        locked.current = false;
+        update();
+        followActive('smooth');
+        return;
+      }
+      if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+      settleTimer.current = window.setTimeout(() => {
+        settleTimer.current = null;
+        update();
+        followActive('smooth');
+      }, 80);
+    };
+
+    // A wheel/touch/key scroll takes over from the programmatic animation.
+    const onManual = () => {
+      locked.current = false;
+      if (unlockTimer.current !== null) {
+        window.clearTimeout(unlockTimer.current);
+        unlockTimer.current = null;
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) onManual();
+    };
+
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scrollend', onScrollEnd as EventListener);
+    window.addEventListener('wheel', onManual, { passive: true });
+    window.addEventListener('touchstart', onManual, { passive: true });
+    window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scrollend', onScrollEnd as EventListener);
+      window.removeEventListener('wheel', onManual);
+      window.removeEventListener('touchstart', onManual);
+      window.removeEventListener('keydown', onKey);
       if (frame.current !== null) cancelAnimationFrame(frame.current);
+      if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+      if (unlockTimer.current !== null) window.clearTimeout(unlockTimer.current);
+      if (followTimer.current !== null) window.clearTimeout(followTimer.current);
     };
-  }, [visible.map((v) => v.id).join('|')]);
+  }, [visible.map((v) => v.id).join('|'), followActive]);
 
   if (visible.length < 2) return null;
 
+  const jump = (entry: TocEntry) => {
+    const el = document.getElementById(entry.id);
+    if (!el) return;
+    setActive(entry.id);
+    locked.current = true;
+    const top = el.getBoundingClientRect().top + window.scrollY - 84;
+    window.scrollTo({ top, behavior: smoothScroll ? 'smooth' : 'auto' });
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${encodeURIComponent(entry.id)}`);
+    if (!smoothScroll) {
+      locked.current = false;
+      followActive('auto');
+    }
+  };
+
   return (
-    <aside className="toc" aria-label="本页目录">
+    <aside className="toc" aria-label="本页目录" ref={asideRef}>
       <div className="toc-title">本页目录</div>
       <ul>
         {visible.map((entry) => (
           <li key={entry.id} className={`toc-depth-${entry.depth}`}>
             <a
               href={`#${encodeURIComponent(entry.id)}`}
+              data-id={entry.id}
               className={active === entry.id ? 'active' : undefined}
-              onMouseDown={(event) => {
-                // Do not move focus into the scrollable TOC: focus would make the
-                // browser scroll this panel to the link, on top of our article scroll.
-                event.preventDefault();
-              }}
+              onMouseDown={(event) => event.preventDefault()}
               onClick={(event) => {
                 event.preventDefault();
-                const el = document.getElementById(entry.id);
-                if (!el) return;
-                const top = el.getBoundingClientRect().top + window.scrollY - 84;
-                window.scrollTo({ top, behavior: smoothScroll ? 'smooth' : 'auto' });
-                window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${encodeURIComponent(entry.id)}`);
-                setActive(entry.id);
+                jump(entry);
                 (event.currentTarget as HTMLElement).blur();
               }}
             >

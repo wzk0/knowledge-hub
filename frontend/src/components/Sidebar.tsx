@@ -141,10 +141,12 @@ function Node(props: {
   if (node.type === 'dir') {
     const only = node.children?.length === 1 ? node.children[0] : undefined;
     if (only && only.type === 'doc' && /^(readme|index)\.(md|markdown)$/i.test(only.name)) {
+      const leafSelected = currentPath === only.path;
       return (
         <button
           type="button"
-          className={`side-row side-row--leaf${selected ? ' current' : ''}`}
+          aria-current={leafSelected ? 'page' : undefined}
+          className={`side-row side-row--leaf${leafSelected ? ' current' : ''}`}
           style={{ paddingLeft: `${8 + indent}px` }}
           onMouseEnter={() => prefetchDoc(only.path)}
           onFocus={() => prefetchDoc(only.path)}
@@ -174,9 +176,16 @@ function Node(props: {
   }
 
   const expanded = !collapsed.has(node.path);
+  const isAncestor = currentPath ? currentPath.startsWith(`${node.path}/`) : false;
   return (
     <>
-      <button type="button" className="side-row side-row--dir" style={{ paddingLeft: `${8 + indent}px` }} onClick={() => onToggle(node.path)} aria-expanded={expanded}>
+      <button
+        type="button"
+        className={`side-row side-row--dir${isAncestor ? ' ancestor' : ''}`}
+        style={{ paddingLeft: `${8 + indent}px` }}
+        onClick={() => onToggle(node.path)}
+        aria-expanded={expanded}
+      >
         <span className="side-row-icon">{expanded ? <ChevronDown /> : <ChevronRight />}</span>
         <span className="side-row-label">{node.title}</span>
         {typeof node.childCount === 'number' && <span className="side-row-count">{node.childCount}</span>}
