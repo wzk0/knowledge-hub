@@ -136,7 +136,7 @@ export function renderConfigDocs(schema: JsonSchemaNode): string {
   lines.push('| `KH_CORS_ORIGINS` | 逗号分隔的允许来源 |');
   lines.push('| `KH_AGENT_ENABLED` / `KH_AGENT_PROVIDER` / `KH_AGENT_EXECUTABLE` / `KH_AGENT_MODEL` | Agent |');
   lines.push('| `KH_SCHEDULER_ENABLED` / `KH_GIT_ENABLED` | 调度器与 Git |');
-  lines.push('| `*_GIT_TOKEN` 等 | 由 `spaces[].git.auth.token_env` 指定的敏感值 |');
+  lines.push('| `*_GIT_TOKEN` 等 | 由 `space.git.auth.token_env` 指定的敏感值 |');
   lines.push('| `AGENT_API_KEY` 等 | 由 `agent.pi.api_key_env` 指定的敏感值 |');
   lines.push('');
   return `${lines.join('\n')}\n`;

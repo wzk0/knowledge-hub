@@ -6,11 +6,7 @@
 import { useEffect, useState } from 'react';
 import { basePath } from './api';
 
-export type Route =
-  | { name: 'home' }
-  | { name: 'space'; spaceId: string; sub: string }
-  | { name: 'doc'; spaceId: string; path: string }
-  | { name: 'notfound' };
+export type Route = { name: 'home' } | { name: 'doc'; path: string } | { name: 'notfound' };
 
 const listeners = new Set<() => void>();
 const scrollMemory = new Map<string, number>();
@@ -30,12 +26,11 @@ export function parseLocation(location: Location = window.location): Route {
   path = path.replace(/^\/+/, '');
   if (!path) return { name: 'home' };
   const segments = path.split('/').filter(Boolean).map(decode);
-  if (segments[0] !== 's' || !segments[1]) return { name: 'notfound' };
-  const spaceId = segments[1];
-  const rest = segments.slice(2);
-  if (rest.length === 0) return { name: 'space', spaceId, sub: '' };
-  if (rest.length === 1 && !rest[0]?.includes('.')) return { name: 'space', spaceId, sub: rest[0] as string };
-  return { name: 'doc', spaceId, path: rest.join('/') };
+  if (segments[0] === 'd' && segments.length > 1) return { name: 'doc', path: segments.slice(1).join('/') };
+  // Backwards compatibility: old `/s/<space>/<path>` links (and favorites saved
+  // before the single-space change) still resolve to the same document.
+  if (segments[0] === 's' && segments.length > 2) return { name: 'doc', path: segments.slice(2).join('/') };
+  return { name: 'notfound' };
 }
 
 export function currentRoutePath(): string {

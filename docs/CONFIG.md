@@ -34,31 +34,34 @@ node backend/dist/cli.js config:check
 
 ## 3. 关键配置组
 
-### 知识空间（`spaces[]`）
+### 知识空间（`space`）
+
+一个站点只服务一个知识空间：配置里写一个 `space` 块，没有空间列表、没有空间切换。
 
 ```yaml
-spaces:
-  - id: "ghis"                    # 小写字母/数字/-/_，URL 里出现
-    name: "GHIS 医疗信息化"
-    root: "./knowledge/ghis"      # 非 Git 空间的内容根
-    enabled: true
-    default_document: "README.md"
-    exclude:
-      dirs: [".git", ".venv", "node_modules"]
-      files: [".DS_Store"]
-    include_extensions: [".md", ".markdown"]
-    hidden_files: "skip"          # 跳过 . 开头的文件/目录
-    frontmatter: { enabled: true, strict: false }
-    search: { enabled: true }     # 该空间是否进索引
-    agent: { allowed: true }      # 是否允许 Agent 检索
-    git: { ... }                  # 见下
+space:
+  name: "GHIS 医院信息系统实施知识库"
+  description: "医院信息系统实施记录"
+  root: "/home/you/ghis_know"     # 内容根目录，可指向任意已存在的 Markdown 目录
+  default_document: "README.md"
+  exclude:
+    dirs: [".git", ".venv", "tools", "attachments"]
+    files: [".DS_Store"]
+  include_extensions: [".md", ".markdown"]
+  hidden_files: "skip"            # 跳过 . 开头的文件/目录
+  frontmatter: { enabled: true, strict: false }
+  search: { enabled: true }       # 是否进索引
+  agent: { allowed: true }        # 是否允许 Agent 检索
+  git: { ... }                    # 见下
 ```
+
+旧的 `spaces:` 多空间写法会直接报错并提示迁移：把 `spaces[0]` 的内容整块移到 `space:`。
 
 - 目录名里的 `01-` 前缀只影响排序；`ui.strip_order_prefix: true`（默认）时侧边栏显示去掉前缀的名字，**路径不变**。
 - 文档标题优先级：front matter `title` → 正文第一个 `# 标题` → 文件名。
-- Git 空间首次同步成功后，内容根切换为 `data/sync/<id>/current`（原子符号链接）；同步前回退到 `root`。
+- Git 空间首次同步成功后，内容根切换为 `data/sync/main/current`（原子符号链接）；同步前回退到 `root`。
 
-### Git（`spaces[].git` + 全局 `git`）
+### Git（`space.git` + 全局 `git`）
 
 ```yaml
 git:
@@ -70,20 +73,19 @@ git:
   keep_exports: 2
   allowed_remote_schemes: ["https", "ssh", "git", "file"]
 
-spaces:
-  - id: "ghis"
-    git:
+space:
+  git:
+    enabled: true
+    remote: "https://github.com/you/knowledge.git"   # 也可 git@host:path
+    branch: "main"
+    auth:
+      type: "token"            # none | token | ssh
+      token_env: "KNOWLEDGE_GIT_TOKEN"
+      username: "x-access-token"   # GitHub 私有库常用；GitLab 用 oauth2
+    fetch:
       enabled: true
-      remote: "https://github.com/you/ghis-knowledge.git"   # 也可 git@host:path
-      branch: "main"
-      auth:
-        type: "token"            # none | token | ssh
-        token_env: "GHIS_GIT_TOKEN"
-        username: "x-access-token"   # GitHub 私有库常用；GitLab 用 oauth2
-      fetch:
-        enabled: true
-        interval: "24h"
-        jitter: "5m"
+      interval: "24h"
+      jitter: "5m"
 ```
 
 - 只会 `clone --bare` / `fetch` / `archive`，**从不** checkout、merge、reset、push。
@@ -130,7 +132,6 @@ agent:
     tools: []                    # 空 = --no-tools，只吃检索片段
     sandbox: { enabled: false }  # true 时用 bwrap 进一步隔离
   knowledge:
-    allowed_spaces: []           # 空 = 用各空间 agent.allowed
     max_documents: 30
     max_context_chars: 24000
   prompt:
@@ -174,7 +175,7 @@ backup:
 | `KH_CORS_ORIGINS` | 逗号分隔白名单 |
 | `KH_AGENT_ENABLED` / `KH_AGENT_PROVIDER` / `KH_AGENT_EXECUTABLE` / `KH_AGENT_MODEL` | Agent |
 | `KH_SCHEDULER_ENABLED` / `KH_GIT_ENABLED` | 调度器 / Git |
-| `<任意名>_GIT_TOKEN` | 由 `spaces[].git.auth.token_env` 指定 |
+| `<任意名>_GIT_TOKEN` | 由 `space.git.auth.token_env` 指定 |
 | `AGENT_API_KEY` | 由 `agent.pi.api_key_env` 指定 |
 
 敏感值只入环境变量，绝不写进配置文件；`/api/v1/*` 不会返回任何敏感值。
@@ -192,7 +193,7 @@ backup:
 | `search.weights/snippet_length/highlight/result_limit` | 热加载（影响新查询） |
 | `search.index.*`、`search.exclude.*` | 需重启并重建索引 |
 | `markdown.*`（HTML 策略、TOC、锚点、数学、Mermaid） | 需重启并重建索引 |
-| `spaces[]`（新增/删除空间、改根目录、排除规则） | 需重启（重建索引） |
+| `space`（根目录、排除规则、default_document） | 需重启（重建索引） |
 | `server.*`（监听地址/端口/前缀/请求限制） | 需重启 |
 | `storage.*` | 需重启 |
 | `agent.*`（可执行文件、模型、提示词路径） | 需重启 |
@@ -213,7 +214,7 @@ backup:
 | `performance.lazy_load_documents` | 预留（文档本就按需读取） |
 | `api.pagination_size` | 预留（搜索用 `limit`/`offset`） |
 | `backup.include_index` | 预留（索引可重建） |
-| `ui.mobile_nav: bottom` | 预留（目前只有抽屉式） |
+| `ui.mobile_nav` | 预留（移动端统一为顶部栏 + 抽屉） |
 | `agent.features.*` | 仅作为能力开关暴露给前端 |
 
 其余字段均已接入实现（配置参考里有默认值与说明）。

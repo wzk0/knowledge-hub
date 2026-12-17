@@ -20,7 +20,6 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
   const { toast } = useApp();
   const [items, setItems] = useState<Favorite[]>([]);
   const [query, setQuery] = useState('');
-  const [spaceId, setSpaceId] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -42,8 +41,7 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
     return onFavoritesChanged(() => void refresh());
   }, [refresh]);
 
-  const visible = useMemo(() => filterFavorites(items, { query, spaceId }), [items, query, spaceId]);
-  const spaces = useMemo(() => [...new Map(items.map((f) => [f.spaceId, f.spaceName])).entries()], [items]);
+  const visible = useMemo(() => filterFavorites(items, { query }), [items, query]);
 
   const openFavorite = (favorite: Favorite) => {
     onClose();
@@ -59,7 +57,7 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
           anchor: favorite.anchor,
         },
       },
-      `s/${favorite.spaceId}/${favorite.docPath.split('/').map(encodeURIComponent).join('/')}`,
+      `d/${favorite.docPath.split('/').map(encodeURIComponent).join('/')}`,
     );
   };
 
@@ -146,16 +144,6 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
             onChange={(event) => setQuery(event.target.value)}
             aria-label="搜索收藏"
           />
-          {spaces.length > 1 && (
-            <select value={spaceId} onChange={(event) => setSpaceId(event.target.value)} aria-label="按知识空间筛选">
-              <option value="">全部空间</option>
-              {spaces.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          )}
         </div>
 
         <div className="drawer-actions">
@@ -208,7 +196,7 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
                 <button type="button" className="favorite-doc" onClick={() => openFavorite(favorite)} title={favorite.docPath}>
                   {favorite.docTitle}
                 </button>
-                <span className="favorite-space">{favorite.spaceName}</span>
+
               </div>
               <blockquote
                 className="favorite-quote"

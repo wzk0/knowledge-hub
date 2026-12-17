@@ -90,7 +90,7 @@ export class Runtime {
   /** Point content roots at git exports when a sync has happened before. */
   async prepareContentRoots(): Promise<void> {
     for (const space of this.config.spaces) {
-      if (!space.enabled || !space.git.enabled) continue;
+      if (!space.git.enabled) continue;
       const current = this.git.currentPath(space);
       try {
         const { existsSync } = await import('node:fs');

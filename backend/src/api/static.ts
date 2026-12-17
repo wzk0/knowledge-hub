@@ -6,7 +6,7 @@
  * request. Knowledge files are never served from this layer: only rendered
  * documents and whitelisted attachments go through the API.
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import express, { type Express } from 'express';
 import type { Runtime } from '../app.ts';
@@ -40,14 +40,24 @@ export function attachStaticSite(app: Express, runtime: Runtime): void {
   const headers = securityHeaders(runtime.config.security);
   const basePath = runtime.config.app.base_path;
 
+  // `index.html` is re-read when it changes on disk: rebuilding the frontend
+  // does not require restarting the backend.
   let indexHtml: string | null = null;
-  if (existsSync(indexFile)) {
+  let indexMtime = 0;
+  const loadIndex = (): string | null => {
+    if (!existsSync(indexFile)) return null;
     try {
-      indexHtml = buildIndexHtml(readFileSync(indexFile, 'utf8'), basePath, apiPrefix);
+      const mtime = statSync(indexFile).mtimeMs;
+      if (!indexHtml || mtime !== indexMtime) {
+        indexHtml = buildIndexHtml(readFileSync(indexFile, 'utf8'), basePath, apiPrefix);
+        indexMtime = mtime;
+      }
+      return indexHtml;
     } catch {
-      indexHtml = null;
+      return indexHtml;
     }
-  }
+  };
+  loadIndex();
 
   if (indexHtml) {
     app.use(
@@ -75,7 +85,7 @@ export function attachStaticSite(app: Express, runtime: Runtime): void {
         return;
       }
       res.setHeader('Cache-Control', 'no-cache');
-      res.type('html').send(indexHtml);
+      res.type('html').send(loadIndex() ?? DEV_PAGE(apiPrefix));
     });
   } else {
     app.use(base, (req, res, next) => {

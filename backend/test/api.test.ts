@@ -14,7 +14,7 @@ test('health and site endpoints expose only public data', async () => {
   const site = await json(res);
   assert.equal(site.app.name, 'Test Hub');
   assert.equal(site.features.agent, false);
-  assert.ok(Array.isArray(site.spaces));
+  assert.equal(site.space.name, '演示空间');
   const raw = JSON.stringify(site);
   assert.ok(!raw.includes(fixture.root), 'server paths must not leak');
   assert.ok(!/token|password|secret/i.test(raw));
@@ -23,16 +23,16 @@ test('health and site endpoints expose only public data', async () => {
   await fixture.close();
 });
 
-test('spaces, tree and documents are served for enabled spaces only', async () => {
+test('space info, tree and documents are served', async () => {
   const fixture = await createFixture();
-  const spaces = await json(await fetch(`${fixture.url}/api/v1/spaces`));
-  assert.equal(spaces.spaces.length, 1);
-  assert.equal(spaces.spaces[0].id, 'demo');
+  const spaceInfo = await json(await fetch(`${fixture.url}/api/v1/space`));
+  assert.equal(spaceInfo.space.name, '演示空间');
+  assert.equal(spaceInfo.space.docs, 2);
 
-  const tree = await json(await fetch(`${fixture.url}/api/v1/spaces/demo/tree`));
+  const tree = await json(await fetch(`${fixture.url}/api/v1/tree`));
   assert.ok(tree.tree.some((node: any) => node.type === 'dir' && node.path === 'HIS'));
 
-  const docRes = await fetch(`${fixture.url}/api/v1/spaces/demo/docs/HIS/01-${encodeURIComponent('门诊收费流程')}.md`);
+  const docRes = await fetch(`${fixture.url}/api/v1/docs/HIS/01-${encodeURIComponent('门诊收费流程')}.md`);
   assert.equal(docRes.status, 200);
   const doc = await json(docRes);
   assert.equal(doc.doc.title, 'HIS 门诊收费流程');
@@ -42,25 +42,23 @@ test('spaces, tree and documents are served for enabled spaces only', async () =
   const etag = docRes.headers.get('etag');
   assert.ok(etag);
 
-  const cached = await fetch(`${fixture.url}/api/v1/spaces/demo/docs/HIS/01-${encodeURIComponent('门诊收费流程')}.md`, {
+  const cached = await fetch(`${fixture.url}/api/v1/docs/HIS/01-${encodeURIComponent('门诊收费流程')}.md`, {
     headers: { 'if-none-match': etag as string },
   });
   assert.equal(cached.status, 304);
 
-  const unknownSpace = await fetch(`${fixture.url}/api/v1/spaces/nope/tree`);
-  assert.equal(unknownSpace.status, 404);
   await fixture.close();
 });
 
 test('missing documents and traversal attempts are rejected safely', async () => {
   const fixture = await createFixture();
-  const missing = await fetch(`${fixture.url}/api/v1/spaces/demo/docs/nope.md`);
+  const missing = await fetch(`${fixture.url}/api/v1/docs/nope.md`);
   assert.equal(missing.status, 404);
   const missingBody = await json(missing);
   assert.equal(missingBody.error.code, 'NOT_FOUND');
 
   for (const attempt of ['../../config/config.yaml', '..%2f..%2fconfig%2fconfig.yaml', '%2e%2e/%2e%2e/etc/passwd', '/etc/passwd']) {
-    const res = await fetch(`${fixture.url}/api/v1/spaces/demo/docs/${attempt}`, { redirect: 'manual' });
+    const res = await fetch(`${fixture.url}/api/v1/docs/${attempt}`, { redirect: 'manual' });
     assert.ok([400, 404, 403].includes(res.status), `${attempt} -> ${res.status}`);
     const text = await res.text();
     assert.ok(!text.includes('root:'), 'config contents must never be returned');
@@ -77,10 +75,8 @@ test('search endpoint validates input and returns highlights', async () => {
   const data = await json(res);
   assert.ok(data.total >= 1);
   assert.match(data.hits[0].snippet, /<mark>|收费/);
-  assert.ok(data.hits[0].url.startsWith('/s/demo/'));
+  assert.ok(data.hits[0].url.startsWith('/d/'), data.hits[0].url);
 
-  const disabledSpace = await fetch(`${fixture.url}/api/v1/search?q=${encodeURIComponent('收费')}&space=missing`);
-  assert.equal(disabledSpace.status, 404);
   await fixture.close();
 });
 
@@ -92,22 +88,22 @@ test('attachments are whitelisted by extension and path', async () => {
   await writeFile(path.join(fixture.root, 'knowledge/demo/images/a.png'), png.toString('binary'));
   await writeFile(path.join(fixture.root, 'knowledge/demo/run.sh'), '#!/bin/sh\necho hi\n');
 
-  const ok = await fetch(`${fixture.url}/api/v1/spaces/demo/attachments/images/a.png`);
+  const ok = await fetch(`${fixture.url}/api/v1/attachments/images/a.png`);
   assert.equal(ok.status, 200);
   assert.equal(ok.headers.get('content-type'), 'image/png');
   assert.match(ok.headers.get('cache-control') ?? '', /max-age/);
 
-  const shell = await fetch(`${fixture.url}/api/v1/spaces/demo/attachments/run.sh`);
+  const shell = await fetch(`${fixture.url}/api/v1/attachments/run.sh`);
   assert.equal(shell.status, 403);
 
-  const traversal = await fetch(`${fixture.url}/api/v1/spaces/demo/attachments/..%2f..%2fconfig%2fconfig.yaml`);
+  const traversal = await fetch(`${fixture.url}/api/v1/attachments/..%2f..%2fconfig%2fconfig.yaml`);
   assert.ok([400, 403, 404].includes(traversal.status));
   await fixture.close();
 });
 
 test('unknown endpoints return JSON 404 and there is no config endpoint', async () => {
   const fixture = await createFixture();
-  for (const endpoint of ['/api/v1/config', '/api/v1/admin', '/api/v1/spaces/demo/config', '/api/v1/env']) {
+  for (const endpoint of ['/api/v1/config', '/api/v1/admin', '/api/v1/config', '/api/v1/env']) {
     const res = await fetch(`${fixture.url}${endpoint}`);
     assert.equal(res.status, 404);
     const body = await json(res);
@@ -148,7 +144,7 @@ test('API rate limiting can be enabled and returns 429', async () => {
   });
   const statuses: number[] = [];
   for (let i = 0; i < 6; i += 1) {
-    const res = await fetch(`${fixture.url}/api/v1/spaces`);
+    const res = await fetch(`${fixture.url}/api/v1/space`);
     statuses.push(res.status);
   }
   assert.ok(statuses.includes(429), statuses.join(','));
@@ -164,7 +160,7 @@ test('base_path moves both API and SPA routes', async () => {
   const away = await fetch(`${fixture.url}/api/v1/site`);
   assert.equal(away.status, 404);
 
-  const doc = await json(await fetch(`${fixture.url}/kb/api/v1/spaces/demo/docs/HIS/01-${encodeURIComponent('门诊收费流程')}.md`));
+  const doc = await json(await fetch(`${fixture.url}/kb/api/v1/docs/HIS/01-${encodeURIComponent('门诊收费流程')}.md`));
   assert.ok(doc.doc.html.length > 0);
   await fixture.close();
 });
@@ -175,8 +171,8 @@ test('sensitive frontend assets never contain server config values', async () =>
     [
       '/api/v1/site',
       '/api/v1/status',
-      '/api/v1/spaces',
-      '/api/v1/spaces/demo/tree',
+      '/api/v1/space',
+      '/api/v1/tree',
       '/api/v1/agent/health',
     ].map(async (endpoint) => {
       const res = await fetch(`${fixture.url}${endpoint}`);

@@ -15,7 +15,7 @@ export interface SiteConfig {
     theme: { default: 'system' | 'light' | 'dark'; allowSwitch: boolean };
     branding: { logo: string; favicon: string };
     footer: { enabled: boolean; text: string; copyright: string };
-    home: { show_spaces: boolean; show_recent: boolean; recent_limit: number; show_statistics: boolean; show_welcome: boolean };
+    home: { show_recent: boolean; recent_limit: number; show_statistics: boolean; show_welcome: boolean };
     status: { show: boolean; show_version: boolean; show_agent: boolean; show_git_sync: boolean };
   };
   ui: {
@@ -28,7 +28,6 @@ export interface SiteConfig {
     showRelated: boolean;
     relatedLimit: number;
     showUpdatedAt: boolean;
-    showSource: boolean;
     showTags: boolean;
     showRecentDocuments: boolean;
     showStatistics: boolean;
@@ -63,20 +62,18 @@ export interface SiteConfig {
     favorites: boolean;
     tags: boolean;
   };
-  spaces: { id: string; name: string; description: string; icon: string; defaultDocument: string; git: boolean }[];
+  space: { name: string; description: string; icon: string; defaultDocument: string; git: boolean };
   status: null | {
     agent: null | { enabled: boolean; available: boolean; version: string | null };
     version: string | null;
   };
-  stats: null | { docs: number; bytes: number; spaces: { id: string; docs: number }[] };
+  stats: null | { docs: number; bytes: number };
 }
 
-export interface SpaceSummary {
-  id: string;
+export interface SpaceInfo {
   name: string;
   description: string;
   icon: string;
-  order: number;
   defaultDocument: string;
   docs: number;
   updatedAt: string | null;
@@ -111,7 +108,6 @@ export interface TocEntry {
 }
 
 export interface DocResponse {
-  space: { id: string; name: string };
   doc: {
     path: string;
     title: string;

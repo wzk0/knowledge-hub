@@ -106,7 +106,14 @@ export class ContentService {
   }
 
   get spaces(): SpaceConfig[] {
-    return this.config.spaces.filter((s) => s.enabled).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+    return this.config.spaces;
+  }
+
+  /** The single knowledge space this site serves. */
+  get space0(): SpaceConfig {
+    const space = this.config.spaces[0];
+    if (!space) throw new PathError('no knowledge space configured', 'UNKNOWN_SPACE');
+    return space;
   }
 
   space(spaceId: string): SpaceConfig | undefined {
@@ -399,13 +406,13 @@ export class ContentService {
     const parts = rel.split('/');
     const breadcrumbs: { name: string; path: string; type: 'space' | 'dir' | 'doc' }[] = [];
     const space = this.space(spaceId);
-    breadcrumbs.push({ name: space?.name ?? spaceId, path: `s/${spaceId}`, type: 'space' });
+    breadcrumbs.push({ name: space?.name ?? spaceId, path: '', type: 'space' });
     let acc = '';
     for (let i = 0; i < parts.length - 1; i += 1) {
       acc = acc ? `${acc}/${parts[i]}` : (parts[i] as string);
-      breadcrumbs.push({ name: parts[i] as string, path: `s/${spaceId}/${acc}`, type: 'dir' });
+      breadcrumbs.push({ name: parts[i] as string, path: `d/${acc}`, type: 'dir' });
     }
-    breadcrumbs.push({ name: doc.meta.title, path: `s/${spaceId}/${rel}`, type: 'doc' });
+    breadcrumbs.push({ name: doc.meta.title, path: `d/${rel}`, type: 'doc' });
     return {
       doc,
       prev: prev ? { path: prev.rel, title: prev.meta.title } : null,
@@ -456,8 +463,9 @@ export class ContentService {
       spaces.map(async (space) => {
         const snap = await this.scan(space.id).catch(() => null);
         if (!snap) return [];
-        return snap.docs
-          .filter((d) => !d.meta.hidden && !d.meta.draft)
+        const contentDocs = snap.docs.filter((d) => !d.meta.hidden && !d.meta.draft && !/^(readme|index)\.(md|markdown)$/i.test(path.posix.basename(d.rel)));
+        const pool = contentDocs.length > 0 ? contentDocs : snap.docs.filter((d) => !d.meta.hidden && !d.meta.draft);
+        return pool
           .slice()
           .sort((a, b) => b.mtimeMs - a.mtimeMs)
           .slice(0, limit)
@@ -538,19 +546,19 @@ function statSyncSafe(abs: string): import('node:fs').Stats | null {
  * Canonical document URL (SPA route): `<base>s/<space>/<relative path>`.
  * Example: `/s/ghis/HIS/01-%E9%97%A8%E8%AF%8A...md#%E5%B8%B8%E8%A7%81%E5%BC%82%E5%B8%B8`
  */
-export function docUrl(config: RawConfig, spaceId: string, rel: string, anchor?: string): string {
+export function docUrl(config: RawConfig, _spaceId: string, rel: string, anchor?: string): string {
   const base = config.app.base_path;
   const encoded = rel
     .split('/')
     .map((p) => encodeURIComponent(p))
     .join('/');
   const suffix = anchor ? `#${encodeURIComponent(anchor)}` : '';
-  return `${base}s/${spaceId}/${encoded}${suffix}`;
+  return `${base}d/${encoded}${suffix}`;
 }
 
 export function assetUrl(config: RawConfig, spaceId: string, rel: string): string {
   const space = config.spaces.find((s) => s.id === spaceId);
-  const prefix = space?.attachments.url_prefix ?? `${config.server.api_prefix}/spaces/${spaceId}/attachments`;
+  const prefix = space?.attachments.url_prefix ?? `${config.server.api_prefix}/attachments`;
   const base = config.app.base_path.endsWith('/') ? config.app.base_path : `${config.app.base_path}/`;
   const apiPath = prefix.startsWith('/') ? prefix.slice(1) : prefix;
   const encoded = rel
@@ -650,7 +658,7 @@ export function buildTree(docs: DocEntry[], space: SpaceConfig): TreeNode[] {
 
   const sortNodes = (nodes: TreeNode[]): void => {
     nodes.sort((a, b) => {
-      if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
+      if (a.type !== b.type) return a.type === 'doc' ? -1 : 1;
       return orderKey(a.type === 'doc' ? a.path : `${a.path}/index.md`).localeCompare(orderKey(b.type === 'doc' ? b.path : `${b.path}/index.md`));
     });
     for (const n of nodes) {

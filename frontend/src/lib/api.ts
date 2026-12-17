@@ -3,7 +3,7 @@
  * (window.__KH__) so the SPA works behind a reverse-proxy sub-path; in Vite dev
  * the fallback points at the proxied /api/v1.
  */
-import type { AskResult, DocResponse, RecentDoc, SearchResponse, SiteConfig, SpaceSummary, TagCount, TreeResponse } from './types';
+import type { AskResult, DocResponse, RecentDoc, SearchResponse, SiteConfig, SpaceInfo, TagCount, TreeResponse } from './types';
 
 declare global {
   interface Window {
@@ -73,22 +73,20 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false)
 
 export const api = {
   site: () => request<SiteConfig>('/site'),
-  spaces: () => request<{ spaces: SpaceSummary[] }>('/spaces'),
-  tree: (spaceId: string) => request<TreeResponse>(`/spaces/${encodeURIComponent(spaceId)}/tree`),
-  doc: (spaceId: string, path: string) => request<DocResponse>(`/spaces/${encodeURIComponent(spaceId)}/docs/${encodePath(path)}`),
+  space: () => request<{ space: SpaceInfo }>('/space'),
+  tree: () => request<TreeResponse>('/tree'),
+  doc: (path: string) => request<DocResponse>(`/docs/${encodePath(path)}`),
   recent: (limit = 8) => request<{ recent: RecentDoc[] }>(`/recent?limit=${limit}`),
-  spaceRecent: (spaceId: string, limit = 6) => request<{ recent: RecentDoc[] }>(`/spaces/${encodeURIComponent(spaceId)}/recent?limit=${limit}`),
-  tags: (spaceId?: string) => request<{ tags: TagCount[] }>(`/tags${spaceId ? `?space=${encodeURIComponent(spaceId)}` : ''}`),
-  search: (q: string, opts: { space?: string; limit?: number; offset?: number; sort?: string } = {}) => {
+  tags: () => request<{ tags: TagCount[] }>('/tags'),
+  search: (q: string, opts: { limit?: number; offset?: number; sort?: string } = {}) => {
     const params = new URLSearchParams({ q });
-    if (opts.space) params.set('space', opts.space);
     if (opts.limit) params.set('limit', String(opts.limit));
     if (opts.offset) params.set('offset', String(opts.offset));
     if (opts.sort) params.set('sort', opts.sort);
     return request<SearchResponse>(`/search?${params.toString()}`);
   },
-  ask: (question: string, space?: string, signal?: AbortSignal) =>
-    request<AskResult>('/agent/ask', { method: 'POST', body: JSON.stringify({ question, space }), signal }),
+  ask: (question: string, signal?: AbortSignal) =>
+    request<AskResult>('/agent/ask', { method: 'POST', body: JSON.stringify({ question }), signal }),
   agentHealth: () => request<{ enabled: boolean; available: boolean; provider: string; version: string | null; reason: string | null }>('/agent/health'),
   status: () => request<Record<string, unknown>>('/status'),
 };
@@ -101,6 +99,11 @@ export function encodePath(path: string): string {
     .join('/');
 }
 
-export function docHref(spaceId: string, path: string, anchor?: string | null): string {
-  return href(`s/${spaceId}/${encodePath(path)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`);
+export function docHref(path: string, anchor?: string | null): string {
+  return href(`d/${encodePath(path)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`);
+}
+
+/** URL of an attachment (images/PDF/zip) inside the knowledge space. */
+export function assetHref(path: string): string {
+  return `${apiBase()}/attachments/${encodePath(path)}`;
 }

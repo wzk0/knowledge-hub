@@ -6,7 +6,10 @@ export type ToastKind = 'info' | 'success' | 'error';
 
 export interface AppContextValue {
   site: SiteConfig;
-  openSearch: () => void;
+  /** Open the keyword search panel. */
+  openSearch: (query?: string) => void;
+  /** Open the "ask the knowledge base" panel. */
+  openAsk: (question?: string) => void;
   closeSearch: () => void;
   openFavorites: () => void;
   navOpen: boolean;

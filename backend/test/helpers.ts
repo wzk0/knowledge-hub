@@ -50,7 +50,7 @@ export function baseConfigObject(): Dict {
     app: { name: 'Test Hub', title: 'Test Hub', language: 'zh-CN' },
     server: { host: '127.0.0.1', port: 18080 },
     storage: { data_dir: './data' },
-    spaces: [{ id: 'demo', name: '演示空间', root: './knowledge/demo', enabled: true }],
+    space: { name: '演示空间', description: '测试知识空间', root: './knowledge/demo' },
     search: { enabled: true },
     agent: { enabled: false },
     logging: { level: 'error', console: false, file: false },

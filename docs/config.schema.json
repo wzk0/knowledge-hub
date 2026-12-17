@@ -143,10 +143,6 @@
           "default": {},
           "type": "object",
           "properties": {
-            "show_spaces": {
-              "default": true,
-              "type": "boolean"
-            },
             "show_recent": {
               "default": true,
               "type": "boolean"
@@ -285,251 +281,226 @@
         }
       }
     },
-    "spaces": {
-      "minItems": 1,
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1
-          },
-          "description": {
-            "default": "",
-            "type": "string"
-          },
-          "icon": {
-            "default": "",
-            "type": "string"
-          },
-          "root": {
-            "default": "",
-            "type": "string"
-          },
-          "enabled": {
-            "default": true,
-            "type": "boolean"
-          },
-          "order": {
-            "default": 0,
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "default_document": {
-            "default": "",
-            "type": "string"
-          },
-          "default_category": {
-            "default": "",
-            "type": "string"
-          },
-          "exclude": {
-            "default": {},
-            "type": "object",
-            "properties": {
-              "dirs": {
-                "default": [
-                  ".git",
-                  ".venv",
-                  "venv",
-                  "node_modules",
-                  "__pycache__",
-                  ".obsidian",
-                  ".trash",
-                  ".idea",
-                  ".vscode"
-                ],
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "files": {
-                "default": [
-                  ".DS_Store",
-                  "Thumbs.db"
-                ],
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "include_extensions": {
-            "default": [
-              ".md",
-              ".markdown"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "hidden_files": {
-            "default": "skip",
-            "type": "string",
-            "enum": [
-              "skip",
-              "include"
-            ]
-          },
-          "frontmatter": {
-            "default": {},
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "default": true,
-                "type": "boolean"
-              },
-              "strict": {
-                "default": false,
-                "type": "boolean"
-              }
-            }
-          },
-          "sort": {
-            "default": "alpha",
-            "type": "string",
-            "enum": [
-              "alpha",
-              "mtime",
-              "frontmatter"
-            ]
-          },
-          "max_document_size": {
-            "default": "1MB",
-            "type": "string",
-            "pattern": "^\\d+(b|kb|mb|gb)$"
-          },
-          "attachments": {
-            "default": {},
-            "type": "object",
-            "properties": {
-              "dir": {
-                "default": "",
-                "type": "string"
-              },
-              "images_dir": {
-                "default": "",
-                "type": "string"
-              },
-              "url_prefix": {
-                "default": "",
+    "space": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "default": "知识库",
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "default": "",
+          "type": "string"
+        },
+        "icon": {
+          "default": "",
+          "type": "string"
+        },
+        "root": {
+          "default": "",
+          "type": "string"
+        },
+        "default_document": {
+          "default": "",
+          "type": "string"
+        },
+        "exclude": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "dirs": {
+              "default": [
+                ".git",
+                ".venv",
+                "venv",
+                "node_modules",
+                "__pycache__",
+                ".obsidian",
+                ".trash",
+                ".idea",
+                ".vscode"
+              ],
+              "type": "array",
+              "items": {
                 "type": "string"
               }
-            }
-          },
-          "search": {
-            "default": {},
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "default": true,
-                "type": "boolean"
-              }
-            }
-          },
-          "agent": {
-            "default": {},
-            "type": "object",
-            "properties": {
-              "allowed": {
-                "default": true,
-                "type": "boolean"
-              }
-            }
-          },
-          "git": {
-            "default": {},
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "default": false,
-                "type": "boolean"
-              },
-              "remote": {
-                "default": "",
+            },
+            "files": {
+              "default": [
+                ".DS_Store",
+                "Thumbs.db"
+              ],
+              "type": "array",
+              "items": {
                 "type": "string"
-              },
-              "branch": {
-                "default": "main",
-                "type": "string"
-              },
-              "local_dir": {
-                "default": "",
-                "type": "string"
-              },
-              "auth": {
-                "default": {},
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "default": "none",
-                    "type": "string",
-                    "enum": [
-                      "none",
-                      "token",
-                      "ssh"
-                    ]
-                  },
-                  "token_env": {
-                    "default": "",
-                    "type": "string"
-                  },
-                  "username": {
-                    "default": "",
-                    "type": "string"
-                  },
-                  "ssh_key_path": {
-                    "default": "",
-                    "type": "string"
-                  },
-                  "known_hosts_path": {
-                    "default": "",
-                    "type": "string"
-                  }
-                }
-              },
-              "fetch": {
-                "default": {},
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "default": true,
-                    "type": "boolean"
-                  },
-                  "interval": {
-                    "default": "24h",
-                    "type": "string"
-                  },
-                  "jitter": {
-                    "default": "5m",
-                    "type": "string"
-                  }
-                }
-              },
-              "allow_submodules": {
-                "default": false,
-                "type": "boolean"
-              },
-              "lfs": {
-                "default": false,
-                "type": "boolean"
               }
             }
           }
         },
-        "required": [
-          "id",
-          "name"
-        ]
+        "include_extensions": {
+          "default": [
+            ".md",
+            ".markdown"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hidden_files": {
+          "default": "skip",
+          "type": "string",
+          "enum": [
+            "skip",
+            "include"
+          ]
+        },
+        "frontmatter": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            },
+            "strict": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        },
+        "sort": {
+          "default": "alpha",
+          "type": "string",
+          "enum": [
+            "alpha",
+            "mtime",
+            "frontmatter"
+          ]
+        },
+        "max_document_size": {
+          "default": "1MB",
+          "type": "string",
+          "pattern": "^\\d+(b|kb|mb|gb)$"
+        },
+        "attachments": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "dir": {
+              "default": "",
+              "type": "string"
+            },
+            "images_dir": {
+              "default": "",
+              "type": "string"
+            },
+            "url_prefix": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        },
+        "search": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
+        },
+        "agent": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "allowed": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
+        },
+        "git": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "remote": {
+              "default": "",
+              "type": "string"
+            },
+            "branch": {
+              "default": "main",
+              "type": "string"
+            },
+            "local_dir": {
+              "default": "",
+              "type": "string"
+            },
+            "auth": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "type": {
+                  "default": "none",
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "token",
+                    "ssh"
+                  ]
+                },
+                "token_env": {
+                  "default": "",
+                  "type": "string"
+                },
+                "username": {
+                  "default": "",
+                  "type": "string"
+                },
+                "ssh_key_path": {
+                  "default": "",
+                  "type": "string"
+                },
+                "known_hosts_path": {
+                  "default": "",
+                  "type": "string"
+                }
+              }
+            },
+            "fetch": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "interval": {
+                  "default": "24h",
+                  "type": "string"
+                },
+                "jitter": {
+                  "default": "5m",
+                  "type": "string"
+                }
+              }
+            },
+            "allow_submodules": {
+              "default": false,
+              "type": "boolean"
+            },
+            "lfs": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        }
       }
     },
     "markdown": {
@@ -1119,13 +1090,6 @@
           "default": {},
           "type": "object",
           "properties": {
-            "allowed_spaces": {
-              "default": [],
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
             "cross_space": {
               "default": false,
               "type": "boolean"
@@ -1723,10 +1687,6 @@
           "default": true,
           "type": "boolean"
         },
-        "show_source": {
-          "default": true,
-          "type": "boolean"
-        },
         "show_tags": {
           "default": true,
           "type": "boolean"
@@ -1801,6 +1761,6 @@
     }
   },
   "required": [
-    "spaces"
+    "space"
   ]
 }

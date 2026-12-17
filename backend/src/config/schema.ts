@@ -66,10 +66,6 @@ export function parseBytes(input: string | number): number {
   return n * mult;
 }
 
-const spaceId = z
-  .string()
-  .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/, 'space id must be lowercase [a-z0-9_-], starting with a letter or digit');
-
 /* ------------------------------------------------------------------ */
 /* app                                                                 */
 /* ------------------------------------------------------------------ */
@@ -118,7 +114,6 @@ const appSchema = z.object({
     .prefault({}),
   home: z
     .object({
-      show_spaces: z.boolean().default(true),
       show_recent: z.boolean().default(true),
       recent_limit: z.number().int().min(1).max(50).default(8),
       show_statistics: z.boolean().default(true),
@@ -203,15 +198,11 @@ const spaceGitSchema = z
   .prefault({});
 
 const spaceSchema = z.object({
-  id: spaceId,
-  name: z.string().min(1),
+  name: z.string().min(1).default('知识库'),
   description: z.string().default(''),
   icon: z.string().default(''),
   root: z.string().default(''),
-  enabled: z.boolean().default(true),
-  order: z.number().int().default(0),
   default_document: z.string().default(''),
-  default_category: z.string().default(''),
   exclude: z
     .object({
       dirs: z.array(z.string()).default(['.git', '.venv', 'venv', 'node_modules', '__pycache__', '.obsidian', '.trash', '.idea', '.vscode']),
@@ -387,7 +378,6 @@ const agentSchema = z.object({
     .prefault({}),
   knowledge: z
     .object({
-      allowed_spaces: z.array(z.string()).default([]),
       cross_space: z.boolean().default(false),
       include_images: z.boolean().default(false),
       max_documents: z.number().int().min(1).max(200).default(30),
@@ -544,7 +534,6 @@ const uiSchema = z.object({
   show_related: z.boolean().default(true),
   related_limit: z.number().int().min(1).max(10).default(4),
   show_updated_at: z.boolean().default(true),
-  show_source: z.boolean().default(true),
   show_tags: z.boolean().default(true),
   show_recent_documents: z.boolean().default(true),
   show_statistics: z.boolean().default(true),
@@ -573,7 +562,7 @@ export const configSchema = z.object({
   server: serverSchema.prefault({}),
   storage: storageSchema.prefault({}),
   runtime: runtimeSchema.prefault({}),
-  spaces: z.array(spaceSchema).min(1, 'at least one knowledge space is required'),
+  space: spaceSchema,
   markdown: markdownSchema.prefault({}),
   search: searchSchema.prefault({}),
   agent: agentSchema.prefault({}),
@@ -588,10 +577,11 @@ export const configSchema = z.object({
   ui: uiSchema.prefault({}),
 });
 
-export type RawConfig = z.output<typeof configSchema>;
+/** Parsed configuration plus the internal singleton space (id is internal only). */
+export type RawConfig = z.output<typeof configSchema> & { spaces: SpaceConfig[] };
 export type RawConfigInput = z.input<typeof configSchema>;
 
-export type SpaceConfig = RawConfig['spaces'][number];
+export type SpaceConfig = z.output<typeof spaceSchema> & { id: string };
 export type AppConfig = RawConfig['app'];
 export type UiConfig = RawConfig['ui'];
 export type SearchConfig = RawConfig['search'];

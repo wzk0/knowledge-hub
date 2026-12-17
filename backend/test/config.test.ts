@@ -38,7 +38,7 @@ test('defaults are applied and paths become absolute', async () => {
   await fsp.rm(root, { recursive: true, force: true });
 });
 
-test('duplicate space ids and duplicate roots are rejected', async () => {
+test('the legacy multi-space format is rejected with a migration hint', async () => {
   const root = tempDir();
   const configPath = path.join(root, 'config/config.yaml');
   await writeFile(
@@ -48,14 +48,11 @@ spaces:
   - id: a
     name: A
     root: ./knowledge/x
-  - id: a
-    name: B
-    root: ./knowledge/y
 `,
   );
   assert.throws(
     () => loadConfig(configPath, { rootDir: root, skipFsChecks: true }),
-    (err: unknown) => err instanceof ConfigError && err.issues.some((i) => i.includes('duplicate space id')),
+    (err: unknown) => err instanceof ConfigError && err.issues.some((i) => i.includes('space:')),
   );
   await fsp.rm(root, { recursive: true, force: true });
 });
@@ -66,16 +63,15 @@ test('git space without remote is rejected, token env missing is a warning', asy
   await writeFile(
     configPath,
     `version: 1
-spaces:
-  - id: a
-    name: A
-    root: ./knowledge/a
-    git:
-      enabled: true
-      branch: main
-      auth:
-        type: token
-        token_env: DEMO_GIT_TOKEN
+space:
+  name: A
+  root: ./knowledge/a
+  git:
+    enabled: true
+    branch: main
+    auth:
+      type: token
+      token_env: DEMO_GIT_TOKEN
 `,
   );
   assert.throws(
@@ -86,16 +82,15 @@ spaces:
   await writeFile(
     configPath,
     `version: 1
-spaces:
-  - id: a
-    name: A
-    root: ./knowledge/a
-    git:
-      enabled: true
-      remote: https://example.com/repo.git
-      auth:
-        type: token
-        token_env: DEMO_GIT_TOKEN
+space:
+  name: A
+  root: ./knowledge/a
+  git:
+    enabled: true
+    remote: https://example.com/repo.git
+    auth:
+      type: token
+      token_env: DEMO_GIT_TOKEN
 `,
   );
   const loaded = loadConfig(configPath, { rootDir: root, skipFsChecks: true, env: {} });
@@ -157,8 +152,8 @@ test('public site config never contains secrets or server paths', async () => {
     config: baseConfig({ agent: { enabled: true, provider: 'pi', pi: { api_key_env: 'DEMO_AGENT_KEY' } } }),
   });
   const loaded = fixture.runtime.loaded;
-  loaded.config.spaces[0]!.git = {
-    ...loaded.config.spaces[0]!.git,
+  loaded.config.space.git = {
+    ...loaded.config.space.git,
     enabled: true,
     remote: 'https://user:pass@example.com/repo.git',
     auth: { type: 'token', token_env: 'DEMO_GIT_TOKEN', username: '', ssh_key_path: '', known_hosts_path: '' },
@@ -174,8 +169,8 @@ test('public site config never contains secrets or server paths', async () => {
 
 test('collectUnknownKeys walks nested objects and arrays', () => {
   const schema = configJsonSchema();
-  const unknown = collectUnknownKeys({ app: { name: 'x', bogus: 1 }, spaces: [{ id: 'a', mystery: true }], nope: 2 }, schema);
-  assert.deepEqual(unknown.sort(), ['app.bogus', 'nope', 'spaces[0].mystery']);
+  const unknown = collectUnknownKeys({ app: { name: 'x', bogus: 1 }, space: { id: 'a', mystery: true }, nope: 2 }, schema);
+  assert.deepEqual(unknown.sort(), ['app.bogus', 'nope', 'space.id', 'space.mystery']);
 });
 
 test('runtime reload keeps serving and reports restart-required sections', async () => {

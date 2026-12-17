@@ -39,7 +39,7 @@ export class BackupService {
       const targets = [path.dirname(this.config.storage.knowledge_dir), path.dirname(this.config.storage.data_dir)];
       const includes = [
         ...new Set([
-          ...this.config.spaces.filter((s) => s.enabled && !s.git.enabled).map((s) => s.root),
+          ...this.config.spaces.filter((s) => !s.git.enabled).map((s) => s.root),
           path.dirname(path.resolve(this.config.storage.knowledge_dir)),
         ]),
       ].filter((p) => existsSync(p));

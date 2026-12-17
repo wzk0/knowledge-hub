@@ -3,19 +3,22 @@
  * End-to-end smoke test for the reading experience, using the Chrome DevTools
  * Protocol (no test framework, no extra dependency).
  *
- *   node scripts/e2e.mjs http://127.0.0.1:8080 /s/demo/HIS/01-门诊收费流程.md "票据接口超时"
+ *   node scripts/e2e.mjs http://127.0.0.1:8080 /d/00-知识库说明/知识库结构说明.md "唯一知识源"
  *
  * Verifies: document render, global search panel + keyboard flow, text-selection
  * favorite, favdrawer listing, jump back to the quoted paragraph, and that
  * favorites live in IndexedDB (not on the server).
  */
 import { spawn } from 'node:child_process';
+import { promises as fsp } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:8080';
-const DOC_PATH = process.argv[3] ?? '/s/demo/HIS/01-%E9%97%A8%E8%AF%8A%E6%94%B6%E8%B4%B9%E6%B5%81%E7%A8%8B.md';
-const QUERY = process.argv[4] ?? '票据接口超时';
+const DOC_PATH = process.argv[3] ?? '/d/00-%E7%9F%A5%E8%AF%86%E5%BA%93%E8%AF%B4%E6%98%8E/%E7%9F%A5%E8%AF%86%E5%BA%93%E7%BB%93%E6%9E%84%E8%AF%B4%E6%98%8E.md';
+const QUERY = process.argv[4] ?? '唯一知识源';
 const PORT = 9333;
+const PROFILE = `/tmp/kh-e2e-profile-${process.pid}`;
+await fsp.rm(PROFILE, { recursive: true, force: true });
 
 let failures = 0;
 const check = (name, ok, extra = '') => {
@@ -32,7 +35,7 @@ const chrome = spawn('google-chrome', [
   '--disable-gpu',
   '--disable-dev-shm-usage',
   `--remote-debugging-port=${PORT}`,
-  '--user-data-dir=/tmp/kh-e2e-profile',
+  `--user-data-dir=${PROFILE}`,
   'about:blank',
 ], { stdio: 'ignore' });
 
@@ -105,7 +108,7 @@ async function main() {
   console.log(`E2E → ${BASE}${DOC_PATH}`);
   await client.send('Page.navigate', { url: `${BASE}${DOC_PATH}` }, sessionId);
   check('document body rendered', await waitFor(`!!document.querySelector('.doc-body [data-pid]')`));
-  check('sidebar tree rendered', await client.evaluate(`document.querySelectorAll('.tree-doc').length > 0`, sessionId));
+  check('sidebar tree rendered', await waitFor(`document.querySelectorAll('.side-row').length > 0`));
   check('TOC rendered', await client.evaluate(`document.querySelectorAll('.toc li').length > 0`, sessionId));
   check('copy button injected', await waitFor(`!!document.querySelector('.code-copy')`));
 
@@ -126,11 +129,52 @@ async function main() {
   await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`, sessionId);
   await sleep(200);
   check('Escape closes the panel', await client.evaluate(`!document.querySelector('.search-panel')`, sessionId));
+  check('keyword panel has no agent tabs', await client.evaluate(`!document.querySelector('.search-tabs')`, sessionId));
+
+  // --- ask-the-knowledge-base panel (separate entry, optional real call) ----
+  const hasAskEntry = await client.evaluate(`!!document.querySelector('.topbar-actions [title="向知识库提问"]')`, sessionId);
+  check('ask entry visible in the top bar', hasAskEntry);
+  if (hasAskEntry) {
+    await client.evaluate(`document.querySelector('.topbar-actions [title="向知识库提问"]').click()`, sessionId);
+    check('ask panel opens', await waitFor(`!!document.querySelector('.ask-panel')`));
+    check('agent status is reported', await waitFor(`!!document.querySelector('.ask-status')`));
+    await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`, sessionId);
+    await sleep(200);
+    check('ask panel closes with Escape', await client.evaluate(`!document.querySelector('.ask-panel')`, sessionId));
+
+    if (process.env.KH_E2E_ASK === '1') {
+      await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'j',ctrlKey:true,bubbles:true}))`, sessionId);
+      await waitFor(`!!document.querySelector('.ask-panel')`);
+      await client.evaluate(
+        `(() => { const ta = document.querySelector('.ask-input textarea');
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set;
+          setter.call(ta, ${JSON.stringify('出院审核与结算有哪些异常分支？请用表格列出。')});
+          ta.dispatchEvent(new Event('input',{bubbles:true})); })()`,
+        sessionId,
+      );
+      await sleep(200);
+      await client.evaluate(`document.querySelector('.ask-controls .btn.primary')?.click()`, sessionId);
+      check('agent answer rendered', await waitFor(`!!document.querySelector('.answer-text')`, 90000));
+      const answerStats = await client.evaluate(
+        `({ chips: document.querySelectorAll('.cite-inline').length,
+            cites: document.querySelectorAll('.cite-list button').length,
+            tables: document.querySelectorAll('.answer-table').length,
+            badges: document.querySelectorAll('.answer-badge').length })`,
+        sessionId,
+      );
+      check('answer has inline citations', answerStats.chips > 0, JSON.stringify(answerStats));
+      check('answer has verified source list', answerStats.cites > 0);
+      check('answer renders markdown tables', answerStats.tables > 0, JSON.stringify(answerStats));
+      check('answer separates facts/inference/missing', answerStats.badges > 0);
+      await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`, sessionId);
+      await sleep(200);
+    }
+  }
 
   // --- selection favorite --------------------------------------------------
   const selectedQuote = await client.evaluate(
     `(() => {
-      const block = [...document.querySelectorAll('.doc-body [data-pid]')].find((el) => (el.textContent || '').includes('票据接口超时'));
+      const block = [...document.querySelectorAll('.doc-body [data-pid]')].find((el) => (el.textContent || '').includes(${JSON.stringify(QUERY)}));
       if (!block) return null;
       const range = document.createRange();
       range.selectNodeContents(block);
@@ -166,28 +210,28 @@ async function main() {
   check('no favorites endpoint on the server', serverHasNoFavorites === 404, `status=${serverHasNoFavorites}`);
 
   // --- favorites drawer ----------------------------------------------------
-  await client.evaluate(`document.querySelectorAll('.header-actions .icon-btn')[0]?.click()`, sessionId);
+  await client.evaluate(`document.querySelector('.topbar-actions [aria-label="我的收藏"]')?.click()`, sessionId);
   check('favorites drawer opens', await waitFor(`!!document.querySelector('.drawer')`));
   check('drawer lists the favorite', await waitFor(`document.querySelectorAll('.favorite-card').length === 1`));
   const quoteText = await client.evaluate(`document.querySelector('.favorite-quote')?.textContent?.slice(0,20) ?? ''`, sessionId);
-  check('quoted text is preserved', quoteText.includes('票据'), quoteText);
+  check('quoted text is preserved', quoteText.includes(QUERY.slice(0, 4)), quoteText);
+
+  const download = await client.evaluate(
+    `[...document.querySelectorAll('.drawer-actions .btn')].some((b) => b.textContent.includes('导出'))`,
+    sessionId,
+  );
+  check('export button available', download);
 
   // --- jump back to the quote ---------------------------------------------
   await client.evaluate(`document.querySelector('.favorite-card-foot .linkish').click()`, sessionId);
   check('favorite jump highlights the paragraph', await waitFor(`!!document.querySelector('.kh-flash')`));
 
   // --- export --------------------------------------------------------------
-  await client.evaluate(`document.querySelectorAll('.header-actions .icon-btn')[0]?.click()`, sessionId);
-  const download = await client.evaluate(
-    `(() => { const btn = [...document.querySelectorAll('.drawer-actions .btn')].find((b) => b.textContent.includes('导出'));
-      return Boolean(btn); })()`,
-    sessionId,
-  );
-  check('export button available', download);
-
   await client.send('Target.closeTarget', { targetId });
   ws.close();
   chrome.kill('SIGKILL');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await fsp.rm(PROFILE, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined);
   console.log(failures === 0 ? '\nAll browser checks passed.' : `\n${failures} browser check(s) failed.`);
   process.exit(failures === 0 ? 0 : 1);
 }

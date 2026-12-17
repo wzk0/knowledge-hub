@@ -3,14 +3,14 @@ import { ApiError, api } from './lib/api';
 import type { SiteConfig } from './lib/types';
 import { applyTheme, storedTheme, watchSystemTheme } from './lib/theme';
 import { useRoute } from './lib/router';
-import Header from './components/Header';
+import Shell from './components/Shell';
 import SearchPanel from './components/SearchPanel';
+import AskPanel from './components/AskPanel';
 import FavoritesDrawer from './components/FavoritesDrawer';
 import Home from './pages/Home';
-import SpacePage from './pages/SpacePage';
+import DocPage from './pages/DocPage';
 import NotFound from './pages/NotFound';
 import { AlertIcon } from './components/Icons';
-
 import { AppContext, SiteContext, type AppContextValue, type ToastKind } from './lib/app-context';
 
 interface Toast {
@@ -19,21 +19,28 @@ interface Toast {
   kind: ToastKind;
 }
 
+type Panel = 'none' | 'search' | 'ask';
+
 export default function App() {
   const route = useRoute();
   const [site, setSite] = useState<SiteConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel>('none');
+  const [panelQuery, setPanelQuery] = useState('');
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(1);
+  const toastTimers = useRef<number[]>([]);
 
   const toast = useCallback((message: string, kind: ToastKind = 'info') => {
     const id = toastId.current++;
     setToasts((list) => [...list.slice(-3), { id, message, kind }]);
-    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), kind === 'error' ? 6000 : 3200);
+    const timer = window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), kind === 'error' ? 6000 : 3200);
+    toastTimers.current.push(timer);
   }, []);
+
+  useEffect(() => () => toastTimers.current.forEach((timer) => window.clearTimeout(timer)), []);
 
   const loadSite = useCallback(async () => {
     try {
@@ -74,7 +81,6 @@ export default function App() {
     return watchSystemTheme();
   }, [loadSite]);
 
-  // Close the mobile drawer when the route changes.
   useEffect(() => {
     setNavOpen(false);
   }, [route]);
@@ -84,9 +90,15 @@ export default function App() {
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        if (site?.features.search) setSearchOpen((open) => !open);
+        setPanelQuery('');
+        setPanel((current) => (current === 'search' ? 'none' : 'search'));
+      } else if (mod && event.key.toLowerCase() === 'j') {
+        if (!site?.features.agent) return;
+        event.preventDefault();
+        setPanelQuery('');
+        setPanel((current) => (current === 'ask' ? 'none' : 'ask'));
       } else if (event.key === 'Escape') {
-        setSearchOpen(false);
+        setPanel('none');
         setFavoritesOpen(false);
         setNavOpen(false);
       }
@@ -100,8 +112,15 @@ export default function App() {
       site
         ? {
             site,
-            openSearch: () => setSearchOpen(true),
-            closeSearch: () => setSearchOpen(false),
+            openSearch: (query = '') => {
+              setPanelQuery(query);
+              setPanel('search');
+            },
+            openAsk: (query = '') => {
+              setPanelQuery(query);
+              setPanel('ask');
+            },
+            closeSearch: () => setPanel('none'),
             openFavorites: () => setFavoritesOpen(true),
             navOpen,
             setNavOpen,
@@ -132,27 +151,34 @@ export default function App() {
     );
   }
 
-  const isReading = route.name === 'space' || route.name === 'doc';
-
   return (
     <SiteContext.Provider value={site}>
       <AppContext.Provider value={contextValue}>
-        <div className={`app-shell${isReading ? ' app-shell--reading' : ''}`}>
-          <Header reading={isReading} />
-          <main className="app-main" id="main">
-            {route.name === 'home' && <Home />}
-            {isReading && <SpacePage route={route} />}
-            {route.name === 'notfound' && <NotFound />}
-          </main>
-          {site.app.footer.enabled && (
-            <footer className="app-footer">
-              <span>{site.app.footer.text || site.app.name}</span>
-              {site.app.footer.copyright && <span>· {site.app.footer.copyright}</span>}
-              {site.status?.version && <span className="muted">v{site.status.version}</span>}
-            </footer>
-          )}
-        </div>
-        {searchOpen && <SearchPanel onClose={() => setSearchOpen(false)} />}
+        <Shell route={route}>
+          {route.name === 'home' && <Home />}
+          {route.name === 'doc' && <DocPage path={route.path} />}
+          {route.name === 'notfound' && <NotFound />}
+        </Shell>
+        {panel === 'search' && (
+          <SearchPanel
+            initialQuery={panelQuery}
+            onClose={() => setPanel('none')}
+            onAsk={(question) => {
+              setPanelQuery(question);
+              setPanel('ask');
+            }}
+          />
+        )}
+        {panel === 'ask' && (
+          <AskPanel
+            initialQuery={panelQuery}
+            onClose={() => setPanel('none')}
+            onSearch={(keyword) => {
+              setPanelQuery(keyword);
+              setPanel('search');
+            }}
+          />
+        )}
         {favoritesOpen && <FavoritesDrawer onClose={() => setFavoritesOpen(false)} />}
         <div className="toast-stack" aria-live="polite">
           {toasts.map((t) => (

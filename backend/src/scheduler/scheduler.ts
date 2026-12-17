@@ -51,7 +51,7 @@ export class Scheduler {
 
     if (this.config.scheduler.git_fetch.enabled) {
       for (const space of this.config.spaces) {
-        if (!space.enabled || !space.git.enabled || !space.git.fetch.enabled) continue;
+        if (!space.git.enabled || !space.git.fetch.enabled) continue;
         const interval = space.git.fetch.interval;
         const jitter = space.git.fetch.jitter;
         const first = delay + Math.floor(Math.random() * Math.min(jitter, 60_000));
@@ -106,7 +106,7 @@ export class Scheduler {
     if (this.stopped) return [];
     const targets = spaceId
       ? this.config.spaces.filter((s) => s.id === spaceId && s.git.enabled)
-      : this.config.spaces.filter((s) => s.git.enabled && s.git.fetch.enabled && s.enabled);
+      : this.config.spaces.filter((s) => s.git.enabled && s.git.fetch.enabled);
     const records: TaskRecord[] = [];
     for (const space of targets) {
       const key = `git:${space.id}`;

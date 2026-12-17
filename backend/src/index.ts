@@ -42,7 +42,7 @@ async function main(): Promise<void> {
     version: runtime.version,
     config: runtime.configPath,
     env: config.app.environment,
-    spaces: config.spaces.filter((s) => s.enabled).map((s) => s.id),
+    space: config.space.name,
     search: config.search.enabled,
     agent: config.agent.enabled,
   });

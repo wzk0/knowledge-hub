@@ -49,7 +49,6 @@ export interface AskResult {
 
 export interface AskInput {
   question: string;
-  spaceId?: string;
   signal?: AbortSignal;
 }
 
@@ -127,18 +126,14 @@ export class AgentService {
     return this.detecting;
   }
 
-  allowedSpaces(spaceId?: string): string[] {
-    const fromConfig = this.agentConfig.knowledge.allowed_spaces;
-    const allowed = fromConfig.length
-      ? this.config.spaces.filter((s) => fromConfig.includes(s.id))
-      : this.config.spaces.filter((s) => s.agent.allowed);
-    const ids = allowed.filter((s) => s.enabled).map((s) => s.id);
-    if (spaceId) return ids.includes(spaceId) ? [spaceId] : [];
-    return ids;
+  /** This site serves exactly one space; the agent may or may not be allowed to read it. */
+  allowedSpaces(): string[] {
+    const space = this.config.spaces[0];
+    return space && space.agent.allowed ? [space.id] : [];
   }
 
   private cacheKey(input: AskInput): string {
-    return createHash('sha1').update(`${input.spaceId ?? '*'}\u0000${input.question.trim()}`).digest('hex');
+    return createHash('sha1').update(input.question.trim()).digest('hex');
   }
 
   private readCache(key: string): AskResult | null {
@@ -200,9 +195,7 @@ export class AgentService {
   async ask(input: AskInput): Promise<AskResult> {
     const started = Date.now();
     const question = input.question.trim().slice(0, 2000);
-    const fallback = this.config.search.enabled
-      ? this.index.query(question, { spaceIds: input.spaceId ? [input.spaceId] : undefined, limit: 8 })
-      : null;
+    const fallback = this.config.search.enabled ? this.index.query(question, { limit: 8 }) : null;
 
     if (!this.enabled || !this.provider) {
       return this.result('disabled', fallback, '智能检索未启用（agent.enabled=false）', started);
@@ -217,9 +210,9 @@ export class AgentService {
     const cached = this.readCache(key);
     if (cached) return cached;
 
-    const spaceIds = this.allowedSpaces(input.spaceId);
+    const spaceIds = this.allowedSpaces();
     if (spaceIds.length === 0) {
-      return this.result('unavailable', fallback, '该知识空间未授权给 Agent', started);
+      return this.result('unavailable', fallback, '知识库未授权给 Agent（space.agent.allowed=false）', started);
     }
 
     try {
@@ -323,7 +316,7 @@ export class AgentService {
         }
         if (text.length > perDocBudget) text = `${text.slice(0, perDocBudget)}…`;
         const block = [
-          `### 文档: ${space?.name ?? hit.spaceId} / ${hit.spaceId}/${hit.path}`,
+          `### 文档: ${hit.path}`,
           `标题: ${hit.title}`,
           hit.tags.length ? `标签: ${hit.tags.join(', ')}` : '',
           '内容:',

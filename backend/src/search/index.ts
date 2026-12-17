@@ -591,5 +591,5 @@ function docUrlFor(config: RawConfig, spaceId: string, rel: string, anchor: stri
     .split('/')
     .map((p) => encodeURIComponent(p))
     .join('/');
-  return `${base}s/${spaceId}/${encoded}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`;
+  return `${base}d/${encoded}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`;
 }

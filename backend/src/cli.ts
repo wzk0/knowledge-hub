@@ -84,7 +84,7 @@ async function main(): Promise<number> {
       } else {
         process.stdout.write(`✔ 配置有效: ${runtime.configPath}\n`);
         process.stdout.write(`  hash: ${runtime.loaded.hash}\n`);
-        process.stdout.write(`  知识空间: ${config.spaces.map((s) => `${s.id}(${s.enabled ? 'on' : 'off'})`).join(', ')}\n`);
+        process.stdout.write(`  知识空间: ${config.space.name} (${config.space.root})\n`);
         process.stdout.write(`  搜索: ${config.search.enabled ? 'on' : 'off'}  Agent: ${config.agent.enabled ? config.agent.provider : 'off'}  Git: ${config.git.enabled ? 'on' : 'off'}\n`);
         for (const w of runtime.loaded.warnings) process.stdout.write(`  ⚠ ${w}\n`);
         for (const k of runtime.loaded.unknownKeys) process.stdout.write(`  ⚠ 未知配置项（已忽略）: ${k}\n`);
@@ -93,12 +93,9 @@ async function main(): Promise<number> {
     }
     case 'index:rebuild': {
       const space = typeof args.flags.space === 'string' ? args.flags.space : undefined;
-      if (space && !config.spaces.some((s) => s.id === space)) {
-        process.stderr.write(`✖ 未知知识空间: ${space}\n`);
-        return 1;
-      }
+      void space;
       await runtime.prepareContentRoots();
-      const results = space ? [await runtime.indexer.syncSpace(space, { force: true })] : await runtime.indexer.syncAll();
+      const results = await runtime.indexer.syncAll();
       await runtime.indexer.saveSnapshot();
       for (const r of results) {
         process.stdout.write(`${r.spaceId}: +${r.added} ~${r.updated} -${r.removed} (${r.durationMs}ms, errors=${r.errors.length})\n`);
@@ -113,13 +110,8 @@ async function main(): Promise<number> {
       return 0;
     }
     case 'git:fetch': {
-      const space = args.positional[0] ?? (typeof args.flags.space === 'string' ? args.flags.space : undefined);
-      if (space && !config.spaces.some((s) => s.id === space)) {
-        process.stderr.write(`✖ 未知知识空间: ${space}\n`);
-        return 1;
-      }
       await runtime.prepareContentRoots();
-      const outcome = await runtime.git.syncSpace(space ?? config.spaces.find((s) => s.git.enabled)?.id ?? '', { reason: 'cli' });
+      const outcome = await runtime.git.syncSpace(runtime.config.spaces[0]?.id ?? 'main', { reason: 'cli' });
       if (!outcome.spaceId) {
         process.stderr.write('✖ 没有启用 Git 的知识空间\n');
         return 1;
@@ -164,15 +156,13 @@ async function main(): Promise<number> {
     }
     case 'env:check': {
       const missing: string[] = [];
-      for (const space of config.spaces) {
-        if (space.git.enabled && space.git.auth.type === 'token' && space.git.auth.token_env) {
-          if (!process.env[space.git.auth.token_env]) missing.push(`${space.git.auth.token_env} (space ${space.id})`);
-        }
+      if (config.space.git.enabled && config.space.git.auth.type === 'token' && config.space.git.auth.token_env) {
+        if (!process.env[config.space.git.auth.token_env]) missing.push(`${config.space.git.auth.token_env} (space.git.auth.token_env)`);
       }
       if (config.agent.enabled && config.agent.pi.api_key_env && !process.env[config.agent.pi.api_key_env]) {
         missing.push(`${config.agent.pi.api_key_env} (agent.pi.api_key_env)`);
       }
-      const present = config.spaces.length + 1;
+      const present = 2;
       if (missing.length === 0) {
         process.stdout.write(`✔ 所有引用的敏感环境变量均已设置\n`);
       } else {

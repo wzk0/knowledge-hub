@@ -29,7 +29,6 @@
 | `app.status.show_version` | boolean | `true` |  |
 | `app.status.show_agent` | boolean | `true` |  |
 | `app.status.show_git_sync` | boolean | `true` |  |
-| `app.home.show_spaces` | boolean | `true` |  |
 | `app.home.show_recent` | boolean | `true` |  |
 | `app.home.recent_limit` | integer | `8` |  |
 | `app.home.show_statistics` | boolean | `true` |  |
@@ -56,42 +55,38 @@
 | `runtime.startup_checks.index` | boolean | `true` |  |
 | `runtime.startup_checks.git` | boolean | `false` |  |
 | `runtime.update_check` | boolean | `false` |  |
-| `spaces[].id` | string |  |  |
-| `spaces[].name` | string |  |  |
-| `spaces[].description` | string | `""` |  |
-| `spaces[].icon` | string | `""` |  |
-| `spaces[].root` | string | `""` | 内容根目录（Git 空间在首次同步后指向导出目录） |
-| `spaces[].enabled` | boolean | `true` |  |
-| `spaces[].order` | integer | `0` |  |
-| `spaces[].default_document` | string | `""` |  |
-| `spaces[].default_category` | string | `""` |  |
-| `spaces[].exclude.dirs` | string[] | `[".git",".venv","venv","node_modules","__pycache__",".obsidian",".trash",".idea",".vscode"]` | 扫描时跳过的目录名或相对路径 |
-| `spaces[].exclude.files` | string[] | `[".DS_Store","Thumbs.db"]` |  |
-| `spaces[].include_extensions` | string[] | `[".md",".markdown"]` |  |
-| `spaces[].hidden_files` | `skip` | `include` | `skip` | `skip`（默认）跳过以 `.` / `_` 开头的文件 |
-| `spaces[].frontmatter.enabled` | boolean | `true` |  |
-| `spaces[].frontmatter.strict` | boolean | `false` | true 时 front matter 解析失败会阻止该文档进入索引 |
-| `spaces[].sort` | `alpha` | `mtime` | `frontmatter` | `alpha` |  |
-| `spaces[].max_document_size` | string | `1MB` |  |
-| `spaces[].attachments.dir` | string | `""` |  |
-| `spaces[].attachments.images_dir` | string | `""` |  |
-| `spaces[].attachments.url_prefix` | string | `""` |  |
-| `spaces[].search.enabled` | boolean | `true` |  |
-| `spaces[].agent.allowed` | boolean | `true` |  |
-| `spaces[].git.enabled` | boolean | `false` |  |
-| `spaces[].git.remote` | string | `""` |  |
-| `spaces[].git.branch` | string | `main` |  |
-| `spaces[].git.local_dir` | string | `""` |  |
-| `spaces[].git.auth.type` | `none` | `token` | `ssh` | `none` |  |
-| `spaces[].git.auth.token_env` | string | `""` | 存 Token 的环境变量名（不要写 Token 本身） |
-| `spaces[].git.auth.username` | string | `""` |  |
-| `spaces[].git.auth.ssh_key_path` | string | `""` |  |
-| `spaces[].git.auth.known_hosts_path` | string | `""` |  |
-| `spaces[].git.fetch.enabled` | boolean | `true` |  |
-| `spaces[].git.fetch.interval` | string | `24h` | 自动 Fetch 周期，支持 `1h` / `6h` / `24h` |
-| `spaces[].git.fetch.jitter` | string | `5m` |  |
-| `spaces[].git.allow_submodules` | boolean | `false` |  |
-| `spaces[].git.lfs` | boolean | `false` |  |
+| `space.name` | string | `知识库` |  |
+| `space.description` | string | `""` |  |
+| `space.icon` | string | `""` |  |
+| `space.root` | string | `""` |  |
+| `space.default_document` | string | `""` |  |
+| `space.exclude.dirs` | string[] | `[".git",".venv","venv","node_modules","__pycache__",".obsidian",".trash",".idea",".vscode"]` |  |
+| `space.exclude.files` | string[] | `[".DS_Store","Thumbs.db"]` |  |
+| `space.include_extensions` | string[] | `[".md",".markdown"]` |  |
+| `space.hidden_files` | `skip` | `include` | `skip` |  |
+| `space.frontmatter.enabled` | boolean | `true` |  |
+| `space.frontmatter.strict` | boolean | `false` |  |
+| `space.sort` | `alpha` | `mtime` | `frontmatter` | `alpha` |  |
+| `space.max_document_size` | string | `1MB` |  |
+| `space.attachments.dir` | string | `""` |  |
+| `space.attachments.images_dir` | string | `""` |  |
+| `space.attachments.url_prefix` | string | `""` |  |
+| `space.search.enabled` | boolean | `true` |  |
+| `space.agent.allowed` | boolean | `true` |  |
+| `space.git.enabled` | boolean | `false` |  |
+| `space.git.remote` | string | `""` |  |
+| `space.git.branch` | string | `main` |  |
+| `space.git.local_dir` | string | `""` |  |
+| `space.git.auth.type` | `none` | `token` | `ssh` | `none` |  |
+| `space.git.auth.token_env` | string | `""` |  |
+| `space.git.auth.username` | string | `""` |  |
+| `space.git.auth.ssh_key_path` | string | `""` |  |
+| `space.git.auth.known_hosts_path` | string | `""` |  |
+| `space.git.fetch.enabled` | boolean | `true` |  |
+| `space.git.fetch.interval` | string | `24h` |  |
+| `space.git.fetch.jitter` | string | `5m` |  |
+| `space.git.allow_submodules` | boolean | `false` |  |
+| `space.git.lfs` | boolean | `false` |  |
 | `markdown.gfm` | boolean | `true` |  |
 | `markdown.math.enabled` | boolean | `true` |  |
 | `markdown.mermaid.enabled` | boolean | `true` |  |
@@ -178,7 +173,6 @@
 | `agent.pi.sandbox.enabled` | boolean | `false` |  |
 | `agent.pi.sandbox.command` | string | `bwrap` |  |
 | `agent.pi.sandbox.args` | string[] | `[]` |  |
-| `agent.knowledge.allowed_spaces` | string[] | `[]` | 留空 = 使用各空间 `agent.allowed` |
 | `agent.knowledge.cross_space` | boolean | `false` |  |
 | `agent.knowledge.include_images` | boolean | `false` |  |
 | `agent.knowledge.max_documents` | integer | `30` |  |
@@ -272,7 +266,6 @@
 | `ui.show_related` | boolean | `true` |  |
 | `ui.related_limit` | integer | `4` |  |
 | `ui.show_updated_at` | boolean | `true` |  |
-| `ui.show_source` | boolean | `true` |  |
 | `ui.show_tags` | boolean | `true` |  |
 | `ui.show_recent_documents` | boolean | `true` |  |
 | `ui.show_statistics` | boolean | `true` |  |
@@ -303,6 +296,6 @@
 | `KH_CORS_ORIGINS` | 逗号分隔的允许来源 |
 | `KH_AGENT_ENABLED` / `KH_AGENT_PROVIDER` / `KH_AGENT_EXECUTABLE` / `KH_AGENT_MODEL` | Agent |
 | `KH_SCHEDULER_ENABLED` / `KH_GIT_ENABLED` | 调度器与 Git |
-| `*_GIT_TOKEN` 等 | 由 `spaces[].git.auth.token_env` 指定的敏感值 |
+| `*_GIT_TOKEN` 等 | 由 `space.git.auth.token_env` 指定的敏感值 |
 | `AGENT_API_KEY` 等 | 由 `agent.pi.api_key_env` 指定的敏感值 |
 

@@ -27,12 +27,12 @@ printf '%s' "$FAKE_PI_ANSWER"
 
 function agentConfig(exe: string, env: Record<string, string>, overrides: Record<string, unknown> = {}): string {
   return baseConfig({
-    spaces: [{ id: 'demo', name: '演示空间', root: './knowledge/demo', enabled: true }],
+    space: { name: '演示空间', root: './knowledge/demo' },
     agent: {
       enabled: true,
       provider: 'pi',
       pi: { executable: exe, timeout: '20s', max_output_length: 8000, env },
-      knowledge: { allowed_spaces: ['demo'], max_documents: 5, max_context_chars: 8000 },
+      knowledge: { max_documents: 5, max_context_chars: 8000 },
       prompt: { system_file: './config/prompts/system.md' },
       ...overrides,
     },
@@ -64,7 +64,7 @@ test('provider detection reports availability and version', async () => {
 });
 
 test('agent answers carry verified citations only', async () => {
-  const answer = ['结论：票据接口超时需要补打票据。', '', '依据：', '- 事实: 票据接口超时导致未拿到票 [来源: demo/HIS/01-门诊收费流程.md#常见异常]', '- 事实: 不存在的内容 [来源: demo/HIS/not-exists.md]', '- 事实: 越权路径 [来源: ../config/config.yaml]'].join('\n');
+  const answer = ['结论：票据接口超时需要补打票据。', '', '依据：', '- 事实: 票据接口超时导致未拿到票 [来源: HIS/01-门诊收费流程.md#常见异常]', '- 事实: 不存在的内容 [来源: HIS/not-exists.md]', '- 事实: 越权路径 [来源: ../config/config.yaml]'].join('\n');
   const { exe, dump, env } = await fakePi();
   const fixture = await createFixture({
     config: agentConfig(exe, { ...env, FAKE_PI_ANSWER: EVENT(answer) }),
@@ -77,7 +77,7 @@ test('agent answers carry verified citations only', async () => {
   assert.equal(result.citations.length, 1, JSON.stringify(result.citations));
   assert.equal(result.citations[0]?.path, 'HIS/01-门诊收费流程.md');
   assert.equal(result.citations[0]?.anchor, '常见异常');
-  assert.ok(result.citations[0]?.url.startsWith('/s/demo/'));
+  assert.ok(result.citations[0]?.url.startsWith('/d/'), result.citations[0]?.url);
   assert.ok(result.usedDocuments.length >= 1);
 
   // The child process received the system prompt, the transcribed question and
@@ -118,7 +118,7 @@ test('server secrets are stripped from the agent environment', async () => {
   const dir = tempDir('kh-pi-env-');
   const exe = path.join(dir, 'pi');
   const dump = path.join(dir, 'env.txt');
-  const event = JSON.stringify({ type: 'turn_end', message: { role: 'assistant', content: [{ type: 'text', text: '结论：无。[来源: demo/README.md]' }], stopReason: 'stop' } });
+  const event = JSON.stringify({ type: 'turn_end', message: { role: 'assistant', content: [{ type: 'text', text: '结论：无。[来源: README.md]' }], stopReason: 'stop' } });
   await fsp.writeFile(
     exe,
     `#!/bin/sh
@@ -173,35 +173,28 @@ test('agent cancellation stops the child process', async () => {
   await fixture.close();
 });
 
-test('agent respects allowed_spaces for retrieval scope', async () => {
+test('agent refuses to run when the space disallows it', async () => {
   const { exe, env } = await fakePi();
   const fixture = await createFixture({
     config: baseConfig({
-      spaces: [
-        { id: 'demo', name: '演示空间', root: './knowledge/demo', enabled: true },
-        { id: 'secret', name: '未授权', root: './knowledge/secret', enabled: true, agent: { allowed: false } },
-      ],
+      space: { name: '演示空间', root: './knowledge/demo', agent: { allowed: false } },
       agent: {
         enabled: true,
         provider: 'pi',
         pi: { executable: exe, timeout: '20s', env: { ...env, FAKE_PI_ANSWER: EVENT('知识库未记录。') } },
-        knowledge: { allowed_spaces: ['secret'], max_documents: 5 },
+        knowledge: { max_documents: 5 },
       },
     }),
-    files: {
-      'knowledge/demo/a.md': '# 公开\n\n公开空间的收费说明。\n',
-      'knowledge/secret/b.md': '# 机密\n\n机密空间的收费说明。\n',
-      'config/prompts/system.md': 'prompt',
-    },
+    files: { 'config/prompts/system.md': 'prompt' },
   });
-  const result = await fixture.runtime.agent.ask({ question: '收费说明', spaceId: 'demo' });
-  assert.equal(result.status, 'unavailable', 'requesting an unauthorized space must be refused');
+  const result = await fixture.runtime.agent.ask({ question: '收费说明' });
+  assert.equal(result.status, 'unavailable');
   assert.ok(result.fallback);
   await fixture.close();
 });
 
 test('agent answers are cached within the configured TTL', async () => {
-  const answer = '结论：需要先挂号。[来源: demo/README.md]';
+  const answer = '结论：需要先挂号。[来源: README.md]';
   const { exe, env } = await fakePi();
   const fixture = await createFixture({
     config: agentConfig(exe, { ...env, FAKE_PI_ANSWER: EVENT(answer) }),
@@ -218,7 +211,7 @@ test('agent answers are cached within the configured TTL', async () => {
 test('async jobs can be submitted, polled and cancelled', async () => {
   const { exe, env } = await fakePi({ sleepMs: 2000 });
   const fixture = await createFixture({
-    config: agentConfig(exe, { ...env, FAKE_PI_ANSWER: EVENT('结论：无。[来源: demo/README.md]') }),
+    config: agentConfig(exe, { ...env, FAKE_PI_ANSWER: EVENT('结论：无。[来源: README.md]') }),
   });
   const { id, token } = fixture.runtime.agent.submit({ question: '挂号' });
   const job = fixture.runtime.agent.getJob(id);

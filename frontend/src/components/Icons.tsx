@@ -160,3 +160,10 @@ export const ClockIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="M12 7.5V12l3 2" />
   </svg>
 );
+
+export const FileIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7l-4-4Z" />
+    <path d="M14 3v4h4" />
+  </svg>
+);

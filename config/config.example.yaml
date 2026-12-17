@@ -29,7 +29,7 @@ app:
   environment: "production"        # production | development
   version_display: true
   welcome: "把零散的经验，沉淀成可以检索的知识。"
-  intro: "支持多知识空间、全文检索、任意选中文字收藏，可选 Git 同步与 Agent 智能问答。"
+  intro: "全文检索、向知识库提问、选中文字收藏；可选 Git 同步与 Agent 智能问答。"
 
   theme:
     default: "system"              # system | light | dark
@@ -51,7 +51,6 @@ app:
     show_git_sync: true
 
   home:
-    show_spaces: true
     show_recent: true
     recent_limit: 8
     show_statistics: true
@@ -84,82 +83,49 @@ storage:
   knowledge_dir: "./knowledge"     # 非 Git 空间内容根目录的默认父目录
 
 # -----------------------------------------------------------------------------
-# 知识空间
-#   每个空间 = 一个独立内容根 + 独立索引范围 + 可选独立 Git 仓库
+# 知识空间（一个站点 = 一个知识空间）
 # -----------------------------------------------------------------------------
-spaces:
-  - id: "ghis"
-    name: "GHIS 医疗信息化"
-    description: "HIS / LIS / RIS / 接口排障等实施知识"
-    icon: ""
-    root: "./knowledge/ghis"       # 未启用 Git 时直接读这里
+space:
+  name: "我的知识库"
+  description: "Markdown 优先的个人知识库"
+  icon: ""
+  root: "./knowledge"              # 内容根目录；启用 Git 后首次同步成功会切换到导出目录
+  default_document: "README.md"
+  exclude:
+    dirs: [".git", ".venv", "venv", "node_modules", "__pycache__", ".obsidian", ".trash", ".idea", ".vscode"]
+    files: [".DS_Store", "Thumbs.db"]
+  include_extensions: [".md", ".markdown"]
+  hidden_files: "skip"             # skip | include
+  frontmatter:
     enabled: true
-    order: 10
-    default_document: "README.md"
-    default_category: ""
-    exclude:
-      dirs: [".git", ".venv", "venv", "node_modules", "__pycache__", ".obsidian", ".trash", ".idea", ".vscode"]
-      files: [".DS_Store", "Thumbs.db"]
-    include_extensions: [".md", ".markdown"]
-    hidden_files: "skip"           # skip | include
-    frontmatter:
-      enabled: true
-      strict: false                # true = front matter 解析失败时该文档不进索引
-    sort: "alpha"                  # alpha | mtime | frontmatter
-    max_document_size: "1MB"
-    attachments:
-      dir: ""                      # 空 = 空间根目录
-      images_dir: ""               # 空 = 空间根目录
-      url_prefix: ""               # 空 = /api/v1/spaces/ghis/attachments
-    search:
-      enabled: true
-    agent:
-      allowed: true                # 是否允许 Agent 检索该空间
-    git:
-      enabled: false               # 改为 true 后由服务器定时 Fetch
-      remote: ""                   # 例如 git@github.com:you/ghis-knowledge.git
-      branch: "main"
-      local_dir: ""                # 空 = data/git/ghis.git
-      auth:
-        type: "none"               # none | token | ssh
-        token_env: ""              # 例如 "GHIS_GIT_TOKEN"（只写变量名）
-        username: ""               # Token 认证时的用户名，默认 x-access-token
-        ssh_key_path: ""           # ssh 私钥路径，仅服务器可读
-        known_hosts_path: ""
-      fetch:
-        enabled: true
-        interval: "24h"            # 1h / 6h / 12h / 24h 或任意时长
-        jitter: "5m"               # 随机抖动，避免整点同时打仓库
-      allow_submodules: false
-      lfs: false
-
-  - id: "linux"
-    name: "Linux 技术知识"
-    description: "Fedora / GNOME / Kernel / Android 等系统经验"
-    root: "./knowledge/linux"
+    strict: false                  # true = front matter 解析失败时该文档不进索引
+  sort: "alpha"                    # alpha | mtime | frontmatter
+  max_document_size: "1MB"
+  attachments:
+    dir: ""                        # 空 = 空间根目录
+    images_dir: ""                 # 空 = 空间根目录
+    url_prefix: ""                 # 空 = /api/v1/attachments
+  search:
     enabled: true
-    order: 20
-    default_document: "README.md"
-    search:
+  agent:
+    allowed: true                  # 是否允许 Agent 检索本知识库
+  git:
+    enabled: false                 # 改为 true 后由服务器定时 Fetch
+    remote: ""                     # 例如 git@github.com:you/knowledge.git
+    branch: "main"
+    local_dir: ""                  # 空 = data/git/main.git
+    auth:
+      type: "none"                 # none | token | ssh
+      token_env: ""                # 例如 "KNOWLEDGE_GIT_TOKEN"（只写变量名）
+      username: ""                 # Token 认证时的用户名，默认 x-access-token
+      ssh_key_path: ""             # ssh 私钥路径，仅服务器可读
+      known_hosts_path: ""
+    fetch:
       enabled: true
-    agent:
-      allowed: true
-    git:
-      enabled: false
-
-  - id: "programming"
-    name: "编程与项目开发"
-    description: "语言、框架与项目记录"
-    root: "./knowledge/programming"
-    enabled: true
-    order: 30
-    default_document: "README.md"
-    search:
-      enabled: true
-    agent:
-      allowed: true
-    git:
-      enabled: false
+      interval: "24h"              # 1h / 6h / 12h / 24h 或任意时长
+      jitter: "5m"
+    allow_submodules: false
+    lfs: false
 
 # -----------------------------------------------------------------------------
 # Markdown 渲染
@@ -283,7 +249,6 @@ agent:
       command: "bwrap"
       args: []
   knowledge:
-    allowed_spaces: []             # 空 = 使用各空间 agent.allowed
     cross_space: false
     include_images: false
     max_documents: 30
@@ -448,7 +413,6 @@ ui:
   show_related: true
   related_limit: 4
   show_updated_at: true
-  show_source: true
   show_tags: true
   show_recent_documents: true
   show_statistics: true
@@ -480,6 +444,6 @@ ui:
 #   KH_AGENT_ENABLED / KH_AGENT_PROVIDER / KH_AGENT_EXECUTABLE / KH_AGENT_MODEL
 #   KH_SCHEDULER_ENABLED / KH_GIT_ENABLED
 # 敏感值（只在服务器环境中设置，不会返回给前端）：
-#   GHIS_GIT_TOKEN      对应 spaces[].git.auth.token_env
+#   KNOWLEDGE_GIT_TOKEN  对应 space.git.auth.token_env
 #   AGENT_API_KEY       对应 agent.pi.api_key_env
 #   （SSH 私钥不放进环境变量，用文件权限 600 保护）

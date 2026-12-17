@@ -1,13 +1,13 @@
 /**
- * The complete public API. There is no configuration, credential, shell or
- * arbitrary-file endpoint here by design — see docs/SECURITY.md.
+ * The complete public API for a single-space knowledge site.
+ *
+ * There is no configuration, credential, shell or arbitrary-file endpoint here
+ * by design — see docs/SECURITY.md.
  */
 import express, { Router, type Request, type Response } from 'express';
 import type { Runtime } from '../app.ts';
 import { publicSiteConfig } from '../config/load.ts';
-import { PathError } from '../core/paths.ts';
-import { mimeFor } from '../core/paths.ts';
-import { parseFrontMatter } from '../content/frontmatter.ts';
+import { mimeFor, PathError } from '../core/paths.ts';
 import { sanitizeQuestion } from '../agent/service.ts';
 import {
   asyncHandler,
@@ -29,6 +29,8 @@ export function buildApiRouter(runtime: Runtime): Router {
   const root = Router();
   const prefix = runtime.config.server.api_prefix;
   const api = Router();
+  const spaceId = runtime.config.spaces[0]?.id ?? 'main';
+  const space = runtime.config.spaces[0];
 
   api.use(securityHeaders(runtime.config.security));
   api.use(jsonBodyLimit(runtime));
@@ -36,12 +38,6 @@ export function buildApiRouter(runtime: Runtime): Router {
   api.use(requestLogger(runtime.logger, runtime.config.api.access_log));
   api.use(createRateLimiter(() => runtime.config.api, runtime.logger));
   api.use(concurrencyLimiter(runtime.config.performance.max_concurrent_requests));
-
-  const spaceOf = (id: string) => {
-    const space = runtime.config.spaces.find((s) => s.id === id && s.enabled);
-    if (!space) throw notFound(`knowledge space "${id}" not found`);
-    return space;
-  };
 
   /* ---------------- site ---------------- */
 
@@ -63,16 +59,12 @@ export function buildApiRouter(runtime: Runtime): Router {
         status: runtime.config.app.status.show
           ? {
               agent: runtime.config.app.status.show_agent
-                ? {
-                    enabled: runtime.config.agent.enabled,
-                    available: detection?.available ?? false,
-                    version: detection?.version ?? null,
-                  }
+                ? { enabled: runtime.config.agent.enabled, available: detection?.available ?? false, version: detection?.version ?? null }
                 : null,
               version: runtime.config.app.status.show_version ? runtime.version : null,
             }
           : null,
-        stats: stats ? { docs: stats.docs, bytes: stats.bytes, spaces: stats.spaces.map((s) => ({ id: s.id, docs: s.docs })) } : null,
+        stats: stats ? { docs: stats.docs, bytes: stats.bytes } : null,
       });
     }),
   );
@@ -89,15 +81,15 @@ export function buildApiRouter(runtime: Runtime): Router {
           environment: runtime.config.app.environment,
           uptimeSeconds: Math.round((Date.now() - runtime.startedAt) / 1000),
           agent: show.show_agent
-            ? {
-                enabled: runtime.config.agent.enabled,
-                available: agent?.available ?? false,
-                version: agent?.version ?? null,
-                reason: agent?.available ? null : (agent?.reason ?? null),
-              }
+            ? { enabled: runtime.config.agent.enabled, available: agent?.available ?? false, version: agent?.version ?? null, reason: agent?.available ? null : (agent?.reason ?? null) }
             : null,
           git: show.show_git_sync
-            ? { enabled: runtime.config.git.enabled, spaces: runtime.git.status().map((s) => ({ spaceId: s.spaceId, lastSuccess: s.lastSuccess, lastError: s.lastError, inProgress: s.inProgress })) }
+            ? {
+                enabled: runtime.config.git.enabled && Boolean(runtime.config.space.git.enabled),
+                lastSuccess: runtime.config.app.status.show_git_sync ? (runtime.git.status(spaceId)[0]?.lastSuccess ?? null) : null,
+                lastError: runtime.git.status(spaceId)[0]?.lastError ?? null,
+                inProgress: runtime.git.status(spaceId)[0]?.inProgress ?? false,
+              }
             : null,
           index: {
             docs: runtime.index.docCount,
@@ -109,43 +101,32 @@ export function buildApiRouter(runtime: Runtime): Router {
     );
   }
 
-  /* ---------------- spaces / tree ---------------- */
+  /* ---------------- space / tree ---------------- */
 
   api.get(
-    '/spaces',
+    '/space',
     asyncHandler(async (_req, res) => {
-      const spaces = await Promise.all(
-        runtime.content.spaces.map(async (space) => {
-          const stats = await runtime.content.statistics().catch(() => null);
-          void stats;
-          const snap = await runtime.content.scan(space.id).catch(() => null);
-          const gitStatus = runtime.git.status(space.id)[0] ?? null;
-          return {
-            id: space.id,
-            name: space.name,
-            description: space.description,
-            icon: space.icon,
-            order: space.order,
-            defaultDocument: space.default_document,
-            docs: snap?.docs.filter((d) => !d.meta.hidden).length ?? 0,
-            updatedAt: snap?.docs.reduce<string | null>((acc, d) => (!acc || d.meta.updatedAt > acc ? d.meta.updatedAt : acc), null) ?? null,
-            git: space.git.enabled
-              ? { enabled: true, lastSuccess: runtime.config.app.status.show_git_sync ? (gitStatus?.lastSuccess ?? null) : null }
-              : { enabled: false, lastSuccess: null },
-          };
-        }),
-      );
-      res.json({ spaces });
+      const snap = await runtime.content.scan(spaceId).catch(() => null);
+      res.json({
+        space: {
+          name: space?.name ?? '',
+          description: space?.description ?? '',
+          icon: space?.icon ?? '',
+          defaultDocument: space?.default_document ?? 'README.md',
+          docs: snap?.docs.filter((d) => !d.meta.hidden).length ?? 0,
+          updatedAt: snap?.docs.reduce<string | null>((acc, d) => (!acc || d.meta.updatedAt > acc ? d.meta.updatedAt : acc), null) ?? null,
+          git: { enabled: Boolean(space?.git.enabled), lastSuccess: runtime.git.status(spaceId)[0]?.lastSuccess ?? null },
+        },
+      });
     }),
   );
 
   api.get(
-    '/spaces/:space/tree',
-    asyncHandler(async (req, res) => {
-      const space = spaceOf(String(req.params.space));
-      const { tree, docs, warnings } = await runtime.content.tree(space.id);
+    '/tree',
+    asyncHandler(async (_req, res) => {
+      const { tree, docs, warnings } = await runtime.content.tree(spaceId);
       res.json({
-        space: { id: space.id, name: space.name, description: space.description, defaultDocument: space.default_document },
+        space: { name: space?.name ?? '', description: space?.description ?? '', defaultDocument: space?.default_document ?? 'README.md' },
         tree,
         docs: docs.filter((d) => !d.meta.hidden).map((d) => ({ path: d.rel, title: d.meta.title, updatedAt: d.meta.updatedAt, draft: d.meta.draft })),
         warnings,
@@ -154,21 +135,11 @@ export function buildApiRouter(runtime: Runtime): Router {
   );
 
   api.get(
-    '/spaces/:space/recent',
-    asyncHandler(async (req, res) => {
-      const space = spaceOf(String(req.params.space));
-      const limit = parseIntParam(req.query.limit, runtime.config.app.home.recent_limit, 1, 50);
-      const recent = await runtime.content.recent(limit, [space.id]);
-      res.json({ recent });
-    }),
-  );
-
-  api.get(
     '/recent',
     asyncHandler(async (req, res) => {
       if (!runtime.config.app.home.show_recent) throw notFound();
       const limit = parseIntParam(req.query.limit, runtime.config.app.home.recent_limit, 1, 50);
-      const recent = await runtime.content.recent(limit);
+      const recent = await runtime.content.recent(limit, [spaceId]);
       res.json({ recent });
     }),
   );
@@ -176,11 +147,8 @@ export function buildApiRouter(runtime: Runtime): Router {
   if (runtime.config.api.tags_enabled) {
     api.get(
       '/tags',
-      asyncHandler(async (req, res) => {
-        const spaceId = stringParam(req.query.space, 64);
-        if (spaceId) spaceOf(spaceId);
-        const tags = await runtime.content.tags(spaceId || undefined);
-        res.json({ tags });
+      asyncHandler(async (_req, res) => {
+        res.json({ tags: await runtime.content.tags(spaceId) });
       }),
     );
   }
@@ -188,13 +156,11 @@ export function buildApiRouter(runtime: Runtime): Router {
   /* ---------------- documents ---------------- */
 
   api.get(
-    '/spaces/:space/docs/*path',
+    '/docs/*path',
     asyncHandler(async (req, res) => {
-      const space = spaceOf(String(req.params.space));
       const rel = normalizeDocPath(req.params.path, req);
       if (!rel) throw badRequest('document path is required');
-
-      const result = await guarded(() => runtime.content.doc(space.id, rel));
+      const result = await guarded(() => runtime.content.doc(spaceId, rel));
       const doc = result.doc;
       const etag = `"${Math.round(doc.mtimeMs).toString(36)}-${doc.size.toString(36)}"`;
       if (matchesEtag(req, etag)) {
@@ -203,9 +169,7 @@ export function buildApiRouter(runtime: Runtime): Router {
       }
       res.setHeader('ETag', etag);
       res.setHeader('Cache-Control', 'no-cache');
-      const frontmatter = runtime.config.ui.show_source ? publicFrontMatter(doc.frontmatter) : {};
       res.json({
-        space: { id: space.id, name: space.name },
         doc: {
           path: rel,
           title: doc.meta.title,
@@ -218,9 +182,9 @@ export function buildApiRouter(runtime: Runtime): Router {
           html: doc.rendered.html,
           toc: doc.rendered.toc,
           links: doc.rendered.links.slice(0, 200),
-          frontmatter,
+          frontmatter: publicFrontMatter(doc.frontmatter),
           warnings: doc.warnings,
-          source: { git: space.git.enabled, mtime: new Date(doc.mtimeMs).toISOString() },
+          source: { git: Boolean(space?.git.enabled), mtime: new Date(doc.mtimeMs).toISOString() },
         },
         breadcrumbs: result.breadcrumbs,
         prev: result.prev,
@@ -232,27 +196,11 @@ export function buildApiRouter(runtime: Runtime): Router {
   );
 
   api.get(
-    '/spaces/:space/raw/*path',
+    '/attachments/*path',
     asyncHandler(async (req, res) => {
-      // Raw Markdown for the "view source" affordance. Read-only, path-checked.
-      if (!runtime.config.ui.show_source) throw notFound();
-      const space = spaceOf(String(req.params.space));
-      const rel = normalizeDocPath(req.params.path, req);
-      if (!rel) throw badRequest('document path is required');
-      const content = await guarded(() => runtime.content.read(space.id, rel));
-      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache');
-      res.send(content.body);
-    }),
-  );
-
-  api.get(
-    '/spaces/:space/attachments/*path',
-    asyncHandler(async (req, res) => {
-      const space = spaceOf(String(req.params.space));
       const rel = normalizeDocPath(req.params.path, req);
       if (!rel) throw badRequest('attachment path is required');
-      const file = await guarded(() => runtime.content.attachment(space.id, rel));
+      const file = await guarded(() => runtime.content.attachment(spaceId, rel));
       const etag = `"${Math.round(file.mtimeMs).toString(36)}-${file.size.toString(36)}"`;
       if (matchesEtag(req, etag)) {
         res.status(304).end();
@@ -280,18 +228,16 @@ export function buildApiRouter(runtime: Runtime): Router {
       const q = stringParam(req.query.q, 500);
       if (!q) throw badRequest('query parameter "q" is required');
       if (q.length < runtime.config.search.min_query_length) {
-        res.json({ query: q, terms: [], total: 0, took: 0, partial: false, hits: [], spaces: [] });
+        res.json({ query: q, terms: [], total: 0, took: 0, partial: false, hits: [] });
         return;
       }
-      const spaceId = stringParam(req.query.space, 64);
-      if (spaceId) spaceOf(spaceId);
       const limit = parseIntParam(req.query.limit, runtime.config.search.result_limit, 1, runtime.config.api.max_results);
       const offset = parseIntParam(req.query.offset, 0, 0, 10_000);
       const sortParam = stringParam(req.query.sort, 16);
       const sort = ['relevance', 'updated', 'title'].includes(sortParam) ? (sortParam as 'relevance' | 'updated' | 'title') : undefined;
-      const result = runtime.index.query(q, { spaceIds: spaceId ? [spaceId] : undefined, limit, offset, sort });
+      const result = runtime.index.query(q, { limit, offset, sort });
       if (runtime.config.logging.search_log) {
-        runtime.logger.info('search', { qLength: q.length, space: spaceId || null, hits: result.total, took: result.took });
+        runtime.logger.info('search', { qLength: q.length, hits: result.total, took: result.took });
       }
       res.json(result);
     }),
@@ -334,13 +280,11 @@ export function buildApiRouter(runtime: Runtime): Router {
       } catch (err) {
         throw badRequest((err as Error).message);
       }
-      const spaceId = stringParam(req.body?.space, 64);
-      if (spaceId) spaceOf(spaceId);
       const controller = new AbortController();
       res.on('close', () => {
         if (!res.writableEnded) controller.abort();
       });
-      const result = await runtime.agent.ask({ question, spaceId: spaceId || undefined, signal: controller.signal });
+      const result = await runtime.agent.ask({ question, signal: controller.signal });
       if (result.status === 'busy') throw tooManyRequests('智能检索任务已满，请稍后再试');
       res.json(result);
     }),
@@ -356,9 +300,7 @@ export function buildApiRouter(runtime: Runtime): Router {
       } catch (err) {
         throw badRequest((err as Error).message);
       }
-      const spaceId = stringParam(req.body?.space, 64);
-      if (spaceId) spaceOf(spaceId);
-      const job = runtime.agent.submit({ question, spaceId: spaceId || undefined });
+      const job = runtime.agent.submit({ question });
       res.status(202).json({ id: job.id, token: job.token });
     }),
   );
@@ -397,12 +339,15 @@ function normalizeDocPath(param: unknown, req: Request): string {
   else if (typeof param === 'string') raw = param;
   if (!raw) {
     const pathname = decodeURIComponentSafe(req.path);
-    const marker = '/docs/';
-    const idx = pathname.indexOf(marker);
-    if (idx >= 0) raw = pathname.slice(idx + marker.length);
+    for (const marker of ['/docs/', '/attachments/']) {
+      const idx = pathname.indexOf(marker);
+      if (idx >= 0) {
+        raw = pathname.slice(idx + marker.length);
+        break;
+      }
+    }
   }
-  const maxUrl = 2048;
-  if (raw.length > maxUrl) throw badRequest('path is too long');
+  if (raw.length > 2048) throw badRequest('path is too long');
   return raw.replace(/^\/+/, '');
 }
 
@@ -461,12 +406,6 @@ function publicFrontMatter(data: Record<string, unknown>): Record<string, string
     else if (Array.isArray(value)) out[key] = value.map((v) => String(v));
   }
   return out;
-}
-
-/** Used by tests to bypass the network. */
-export function parseRawMarkdown(text: string): { frontmatter: Record<string, unknown>; body: string } {
-  const parsed = parseFrontMatter(text);
-  return { frontmatter: parsed.data, body: parsed.body };
 }
 
 export { clientIp };

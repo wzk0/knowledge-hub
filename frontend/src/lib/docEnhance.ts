@@ -124,9 +124,54 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
     for (const block of blocks) block.classList.add('mermaid-unavailable');
     return;
   }
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'default';
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const themeVariables = dark
+    ? {
+        fontFamily: 'inherit',
+        fontSize: '14px',
+        background: '#1a1a1a',
+        mainBkg: '#252525',
+        primaryColor: '#252525',
+        primaryTextColor: '#ededed',
+        primaryBorderColor: '#434343',
+        secondaryColor: '#2b2b2b',
+        tertiaryColor: '#1f1f1f',
+        lineColor: '#8f8f8f',
+        textColor: '#ededed',
+        nodeBorder: '#434343',
+        clusterBkg: '#1f1f1f',
+        clusterBorder: '#333333',
+        edgeLabelBackground: '#1a1a1a',
+        titleColor: '#ededed',
+      }
+    : {
+        fontFamily: 'inherit',
+        fontSize: '14px',
+        background: '#ffffff',
+        mainBkg: '#f3f1ec',
+        primaryColor: '#f3f1ec',
+        primaryTextColor: '#1a1a1a',
+        primaryBorderColor: '#d7d2c8',
+        secondaryColor: '#faf9f6',
+        tertiaryColor: '#fdfcf9',
+        lineColor: '#8b857a',
+        textColor: '#1a1a1a',
+        nodeBorder: '#d7d2c8',
+        clusterBkg: '#faf9f6',
+        clusterBorder: '#e4e0d8',
+        edgeLabelBackground: '#fbfaf7',
+        titleColor: '#1a1a1a',
+      };
   try {
-    mermaid.initialize({ startOnLoad: false, theme, securityLevel: 'strict', fontFamily: 'inherit' });
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      securityLevel: 'strict',
+      fontFamily: 'inherit',
+      themeVariables,
+      mindmap: { padding: 16 },
+      flowchart: { htmlLabels: true, curve: 'basis' },
+    });
   } catch {
     /* keep previous config */
   }
@@ -136,11 +181,7 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
     const id = `mermaid-${++renderSeq}`;
     try {
       const { svg } = await mermaid.render(id, source);
-      const holder = document.createElement('div');
-      holder.className = 'mermaid-svg';
-      holder.innerHTML = svg;
-      block.replaceChildren(holder);
-      block.classList.add('rendered');
+      mountMermaidViewer(block, svg);
     } catch (err) {
       block.classList.add('mermaid-error');
       const notice = document.createElement('p');
@@ -151,6 +192,158 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
       else block.appendChild(notice);
     }
   }
+}
+
+/** Zoomable / pannable / fullscreen viewer around a rendered Mermaid SVG. */
+function mountMermaidViewer(block: HTMLElement, svgMarkup: string): void {
+  const viewer = document.createElement('div');
+  viewer.className = 'mermaid-viewer';
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'mermaid-toolbar';
+  toolbar.innerHTML = `
+    <button type="button" data-act="out" aria-label="缩小">−</button>
+    <span class="mermaid-zoom-label">100%</span>
+    <button type="button" data-act="in" aria-label="放大">+</button>
+    <button type="button" data-act="fit" class="mermaid-text-btn">适应宽度</button>
+    <span class="mermaid-hint">拖拽平移 · Ctrl/⌘+滚轮缩放</span>
+    <button type="button" data-act="fullscreen" aria-label="全屏" title="全屏">⛶</button>
+  `;
+  const canvas = document.createElement('div');
+  canvas.className = 'mermaid-canvas';
+  const inner = document.createElement('div');
+  inner.className = 'mermaid-inner';
+  inner.innerHTML = svgMarkup;
+  canvas.appendChild(inner);
+  viewer.append(toolbar, canvas);
+
+  block.classList.add('rendered');
+  block.replaceChildren(viewer);
+
+  const svg = inner.querySelector('svg');
+  if (!svg) return;
+  svg.removeAttribute('style');
+  svg.style.maxWidth = 'none';
+  svg.style.height = 'auto';
+  const label = toolbar.querySelector<HTMLElement>('.mermaid-zoom-label')!;
+
+  const natural = (() => {
+    const rawWidth = svg.getAttribute('width') ?? '';
+    const rawHeight = svg.getAttribute('height') ?? '';
+    const widthAttr = /%$/.test(rawWidth) ? Number.NaN : Number.parseFloat(rawWidth);
+    const heightAttr = /%$/.test(rawHeight) ? Number.NaN : Number.parseFloat(rawHeight);
+    const box = svg.viewBox?.baseVal;
+    let width = Number.isFinite(widthAttr) && widthAttr > 10 ? widthAttr : box && box.width > 10 ? box.width : 0;
+    let height = Number.isFinite(heightAttr) && heightAttr > 10 ? heightAttr : box && box.height > 10 ? box.height : 0;
+    if (!width || !height) {
+      const rect = svg.getBoundingClientRect();
+      width = width || rect.width || 900;
+      height = height || rect.height || 600;
+    }
+    return { width, height };
+  })();
+
+  let zoom = 1;
+  const fit = () => {
+    const available = Math.max(240, canvas.clientWidth - 24);
+    return Math.min(1, Math.max(0.2, available / natural.width));
+  };
+
+  const apply = (next: number, anchor?: { x: number; y: number }) => {
+    const clamped = Math.min(4, Math.max(0.15, next));
+    if (Math.abs(clamped - zoom) < 0.001) return;
+    const before = anchor ?? { x: canvas.scrollLeft + canvas.clientWidth / 2, y: canvas.scrollTop + canvas.clientHeight / 2 };
+    const ratioX = zoom > 0 ? before.x / zoom : 0;
+    const ratioY = zoom > 0 ? before.y / zoom : 0;
+    zoom = clamped;
+    inner.style.width = `${natural.width * zoom}px`;
+    svg.setAttribute('width', String(natural.width * zoom));
+    svg.setAttribute('height', String(natural.height * zoom));
+    label.textContent = `${Math.round(zoom * 100)}%`;
+    canvas.scrollLeft = ratioX * zoom - canvas.clientWidth / 2;
+    canvas.scrollTop = ratioY * zoom - canvas.clientHeight / 2;
+  };
+
+  const initialZoom = () => Math.min(1, Math.max(0.6, fit()));
+  const applyZoom = (next: number) => {
+    zoom = Math.min(4, Math.max(0.15, next));
+    inner.style.width = `${natural.width * zoom}px`;
+    svg.setAttribute('width', String(natural.width * zoom));
+    svg.setAttribute('height', String(natural.height * zoom));
+    label.textContent = `${Math.round(zoom * 100)}%`;
+  };
+
+  const reset = () => {
+    zoom = fit();
+    inner.style.width = `${natural.width * zoom}px`;
+    svg.setAttribute('width', String(natural.width * zoom));
+    svg.setAttribute('height', String(natural.height * zoom));
+    label.textContent = `${Math.round(zoom * 100)}%`;
+    canvas.scrollLeft = 0;
+    canvas.scrollTop = 0;
+  };
+
+  // Start readable: fit large diagrams but never below 60% (pan/zoom from there).
+  requestAnimationFrame(() => {
+    applyZoom(initialZoom());
+    canvas.scrollLeft = Math.max(0, (natural.width * zoom - canvas.clientWidth) / 2);
+  });
+
+  toolbar.addEventListener('click', (event) => {
+    const act = (event.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (!act) return;
+    if (act === 'in') apply(zoom * 1.2);
+    else if (act === 'out') apply(zoom / 1.2);
+    else if (act === 'fit') reset();
+    else if (act === 'fullscreen') {
+      const on = block.classList.toggle('mermaid-fullscreen');
+      document.body.classList.toggle('mermaid-lock', on);
+      if (on) requestAnimationFrame(reset);
+      else apply(zoom);
+    }
+  });
+
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      apply(zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1), {
+        x: event.clientX - rect.left + canvas.scrollLeft,
+        y: event.clientY - rect.top + canvas.scrollTop,
+      });
+    },
+    { passive: false },
+  );
+
+  let dragging: { x: number; y: number; left: number; top: number } | null = null;
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    if ((event.target as HTMLElement).closest('button')) return;
+    dragging = { x: event.clientX, y: event.clientY, left: canvas.scrollLeft, top: canvas.scrollTop };
+    canvas.classList.add('dragging');
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    canvas.scrollLeft = dragging.left - (event.clientX - dragging.x);
+    canvas.scrollTop = dragging.top - (event.clientY - dragging.y);
+  });
+  const endDrag = () => {
+    dragging = null;
+    canvas.classList.remove('dragging');
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && block.classList.contains('mermaid-fullscreen')) {
+      block.classList.remove('mermaid-fullscreen');
+      document.body.classList.remove('mermaid-lock');
+    }
+  };
+  window.addEventListener('keydown', onKey);
 }
 
 /* ------------------------------------------------------------------ */

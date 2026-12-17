@@ -11,7 +11,7 @@ interface Favorite {
   quote: string;           // 选中的文字（空白折叠，≤8000 字符）
   prefix: string;          // 选区前 ≤60 字符上下文
   suffix: string;          // 选区后 ≤60 字符上下文
-  spaceId: string;
+  spaceId: string;         // 单空间站点固定为 "main"（保留字段用于兼容旧导出）
   spaceName: string;
   docPath: string;         // 空间内相对路径
   docTitle: string;
@@ -57,7 +57,7 @@ IndexedDB：库 `knowledge-hub`，对象仓库 `favorites`（`keyPath: id`），
 
 1. JSON 解析失败 → 报错，不写任何数据。
 2. 版本不是 1 → 报错。
-3. 逐条校验必填字段（`quote`/`spaceId`/`docPath`/`docTitle`），非法条目计入 `invalid` 并跳过。
+3. 逐条校验必填字段（`quote`/`docPath`/`docTitle`），非法条目计入 `invalid` 并跳过；缺失 `spaceId` 时补 `main`。
 4. 按 `fingerprint` 去重（已有或文件内重复）→ `duplicates`。
 5. 有效条目一次性写入（单个事务）；写入失败保留原有数据并报错。
 6. 返回报告：`新增 N / 跳过重复 M / 忽略无效 K`。

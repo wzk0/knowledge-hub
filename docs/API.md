@@ -1,5 +1,7 @@
 # API 清单
 
+一个站点只服务一个知识空间，因此接口里没有 `space` 参数。
+
 - 前缀：`server.api_prefix`（默认 `/api/v1`）；设置 `app.base_path: /kb/` 时实际为 `/kb/api/v1`。
 - 只读、无会话、无 Cookie。默认仅同源访问；`api.cors_origins` 非空时才发 CORS 头。
 - 错误统一为 `{ "error": { "code": "...", "message": "...", "details"?: ... } }`。
@@ -14,49 +16,48 @@
 ```
 
 ### `GET /site`
-前端启动时唯一必需的接口，返回站点文案、UI 开关、能力开关与非敏感状态。
+前端启动时唯一必需的接口：站点文案、UI 开关、能力开关、空间信息与非敏感状态。
 ```json
 {
   "app": { "name": "...", "title": "...", "welcome": "...", "basePath": "/", "theme": {...}, "footer": {...} },
   "ui": { "showSearch": true, "showFavorites": true, "contentWidth": "820px", "tocDepth": 3, ... },
   "markdown": { "math": true, "mermaid": true, "highlight": true, "tocDepth": 4 },
   "features": { "search": true, "agent": false, "smartSearch": false, "gitSync": false, "favorites": true, "tags": true },
-  "spaces": [{ "id": "ghis", "name": "GHIS 医疗信息化", "defaultDocument": "README.md", "git": false }],
+  "space": { "name": "GHIS 医院信息系统实施知识库", "description": "...", "defaultDocument": "README.md", "git": false },
   "status": { "agent": { "enabled": false, "available": false, "version": null }, "version": "0.1.0" },
-  "stats": { "docs": 57, "bytes": 512000, "spaces": [{ "id": "ghis", "docs": 57 }] }
+  "stats": { "docs": 58, "bytes": 512000 }
 }
 ```
 `status` / `stats` / `features.agent` 分别受 `app.status.show*`、`app.home.show_statistics`、`agent.enabled` 控制。**不包含**任何路径、Token、配置原文。
 
 ### `GET /status`
-受 `api.status_enabled` 控制。非敏感运行状态：`version`、`uptimeSeconds`、`agent{enabled,available,version,reason}`、`git.spaces[{spaceId,lastSuccess,lastError,inProgress}]`、`index{docs,terms,lastSyncAt}`。
+受 `api.status_enabled` 控制。非敏感运行状态：`version`、`uptimeSeconds`、`agent{enabled,available,version,reason}`、`git{enabled,lastSuccess,lastError,inProgress}`、`index{docs,terms,lastSyncAt}`。
 
-## 2. 知识空间
+## 2. 知识空间与目录
 
-### `GET /spaces`
+### `GET /space`
 ```json
-{ "spaces": [{ "id": "ghis", "name": "...", "description": "...", "docs": 57,
-               "updatedAt": "2026-12-17T...", "defaultDocument": "README.md",
-               "git": { "enabled": false, "lastSuccess": null } }] }
+{ "space": { "name": "...", "description": "...", "docs": 58,
+             "updatedAt": "2026-12-12T...", "defaultDocument": "README.md",
+             "git": { "enabled": false, "lastSuccess": null } } }
 ```
 
-### `GET /spaces/:id/tree`
+### `GET /tree`
 ```json
 {
-  "space": { "id": "ghis", "name": "...", "defaultDocument": "README.md" },
+  "space": { "name": "...", "defaultDocument": "README.md" },
   "tree": [{ "type": "dir", "path": "HIS", "title": "HIS", "childCount": 3,
-             "children": [{ "type": "doc", "path": "HIS/01-门诊收费流程.md", "title": "门诊收费流程", "tags": ["HIS"], "updatedAt": "..." }] }],
+             "children": [{ "type": "doc", "path": "HIS/01-门诊收费流程.md", "title": "门诊收费流程", "tags": ["HIS"], "updatedAt": "..." }] },
   "docs": [{ "path": "...", "title": "...", "updatedAt": "...", "draft": false }],
   "warnings": ["文档超过大小限制被跳过: ..."]
 }
 ```
-`warnings` 是扫描期提示（超大文件、目录不可读等），前端折叠展示。
+目录中只有一个 `README.md`/`index.md` 的文件夹，前端会折叠成一条文档项（仍保留原始 path）。
 
-### `GET /spaces/:id/docs/*path`
+### `GET /docs/*path`
 文档路径为空间内的相对路径（URL 编码，含 `.md`）。
 ```json
 {
-  "space": { "id": "ghis", "name": "..." },
   "doc": {
     "path": "HIS/01-门诊收费流程.md",
     "title": "HIS 门诊收费流程",
@@ -66,39 +67,35 @@
     "updatedAt": "2026-11-02T00:00:00.000Z",
     "html": "<h1 id=\"门诊收费流程\" data-anchor=\"门诊收费流程\" data-pid=\"p-8e000379\">...",
     "toc": [{ "depth": 1, "id": "门诊收费流程", "text": "门诊收费流程", "pid": "p-8e000379" }],
-    "links": [{ "href": "/s/ghis/LIS/README.md#...", "text": "...", "internal": true, "broken": false }],
+    "links": [{ "href": "/d/LIS/README.md#...", "text": "...", "internal": true, "broken": false }],
     "frontmatter": { "tags": ["GHIS"] },
     "warnings": [],
     "source": { "git": false, "mtime": "2026-11-02T..." }
   },
-  "breadcrumbs": [{ "name": "GHIS 医疗信息化", "path": "s/ghis", "type": "space" }],
+  "breadcrumbs": [{ "name": "首页", "path": "", "type": "space" }],
   "prev": { "path": "...", "title": "..." },
   "next": null,
   "related": [{ "path": "...", "title": "...", "description": "...", "reason": "标签: HIS" }],
-  "position": { "index": 5, "total": 57 }
+  "position": { "index": 5, "total": 58 }
 }
 ```
 - 响应带 `ETag` + `Cache-Control: no-cache`，支持 `If-None-Match` → `304`。
 - `html` 由服务端渲染并清洗：标题带 `id` / `data-anchor`，块级元素带稳定 `data-pid`（收藏与搜索共用）。
 
-### `GET /spaces/:id/raw/*path`
-原始 Markdown（`text/markdown`），受 `ui.show_source` 控制。
-
-### `GET /spaces/:id/attachments/*path`
+### `GET /attachments/*path`
 图片/附件。扩展名必须在 `security.paths.allowed_attachment_extensions` 中；SVG 额外带 `Content-Security-Policy` 沙箱头；`Cache-Control: public, max-age=...`；支持 `If-None-Match`。
 
-### `GET /spaces/:id/recent?limit=`
 ### `GET /recent?limit=`
-最近更新文档（受 `app.home.show_recent` 控制）。
+最近更新文档（受 `app.home.show_recent` 控制）。默认跳过 `README.md` / `index.md` 这类索引页，除非库中没有其他正文。
 
-### `GET /tags?space=`
+### `GET /tags`
 ```json
-{ "tags": [{ "tag": "HIS", "count": 4, "spaces": ["ghis"] }] }
+{ "tags": [{ "tag": "HIS", "count": 4, "spaces": ["main"] }] }
 ```
 
-## 3. 搜索
+## 3. 搜索（关键词）
 
-### `GET /search?q=&space=&limit=&offset=&sort=`
+### `GET /search?q=&limit=&offset=&sort=`
 ```json
 {
   "query": "票据接口超时",
@@ -107,21 +104,20 @@
   "took": 4,
   "partial": false,
   "hits": [{
-    "spaceId": "ghis", "spaceName": "GHIS 医疗信息化",
-    "path": "HIS/01-门诊收费流程.md", "url": "/s/ghis/HIS/...md#常见异常",
+    "spaceId": "main", "spaceName": "GHIS 医院信息系统实施知识库",
+    "path": "HIS/01-门诊收费流程.md", "url": "/d/HIS/01-%E9%97%A8%E8%AF%8A....md#%E5%B8%B8%E8%A7%81%E5%BC%82%E5%B8%B8",
     "title": "HIS 门诊收费流程", "description": "...", "tags": ["HIS"], "category": "医疗信息化",
     "updatedAt": "...", "score": 28.4, "matchedFields": ["title", "body"],
     "snippet": "…票据接口<mark>超时</mark>会导致…",
     "anchor": "常见异常", "pid": "p-3fa29c11", "position": 96
-  }],
-  "spaces": [{ "id": "ghis", "name": "GHIS 医疗信息化", "count": 3 }]
+  }]
 }
 ```
 - `limit` 上限取 `api.max_results`；`sort` ∈ `relevance|updated|title`。
 - `partial: true` 表示「全词与」无结果，退回按覆盖率排序的部分匹配。
 - `snippet` 只包含 `<mark>` 标签（服务端生成，前端再做一次白名单清洗）。
 
-## 4. Agent（`agent.enabled=true` 时才注册）
+## 4. 向 Agent 提问（`agent.enabled=true` 时才注册）
 
 ### `GET /agent/health`
 ```json
@@ -129,14 +125,14 @@
 ```
 
 ### `POST /agent/ask`
-请求：`{ "question": "LIS 报告无法回传怎么排查？", "space": "ghis" }`（`space` 可选）
+请求：`{ "question": "LIS 报告无法回传怎么排查？" }`
 ```json
 {
   "status": "ok",              // ok | disabled | unavailable | timeout | cancelled | error | busy
   "answer": "结论…\n依据…\n知识库未记录…",
-  "citations": [{ "spaceId": "ghis", "spaceName": "...", "path": "接口排障/...md",
-                  "title": "...", "anchor": "排查顺序", "url": "/s/ghis/...", "verified": true }],
-  "usedDocuments": [{ "spaceId": "ghis", "path": "...", "title": "...", "url": "...", "score": 12.3 }],
+  "citations": [{ "path": "接口排障/...md", "title": "...", "anchor": "排查顺序",
+                  "url": "/d/...", "verified": true }],
+  "usedDocuments": [{ "path": "...", "title": "...", "url": "...", "score": 12.3 }],
   "fallback": null,            // 非 ok 时给出普通搜索结果，保证可用
   "message": null,
   "model": "ali/deepseek-v4.1-flash-1017",
@@ -144,7 +140,7 @@
   "cached": false
 }
 ```
-- `citations` 经过服务端校验：路径必须存在且属于授权空间，编造的引用会被丢弃。
+- `citations` 经过服务端校验：路径必须存在且属于授权的知识空间，编造的引用会被丢弃。
 - 客户端断开（`res.on('close')`）会中止子进程。
 
 ### `POST /agent/jobs` → `202 { "id": "...", "token": "..." }`
@@ -159,6 +155,7 @@
 | `/env`、`/secrets`、`/tokens` | 敏感值永不返回 |
 | `/git/*` | Git 只能由调度器/运维 CLI 触发 |
 | `/files`、`/fs`、`/download?path=` | 只能读白名单附件与已渲染文档 |
+| `/raw/*` | “查看 Markdown 原文”功能已移除 |
 | `/exec`、`/shell`、`/agent/command` | 不存在任意命令执行 |
 | `/favorites` | 收藏只存浏览器，服务端无接口 |
 

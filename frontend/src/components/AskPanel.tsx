@@ -1,0 +1,391 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError, api } from '../lib/api';
+import { goToJump } from '../lib/jump';
+import { useApp, useSite } from '../lib/app-context';
+import type { AskResult, SearchHit } from '../lib/types';
+import AnswerText from './AnswerText';
+import { AlertIcon, ArrowRight, CloseIcon, CopyIcon, SearchIcon, SparklesIcon } from './Icons';
+
+interface Props {
+  initialQuery: string;
+  onClose: () => void;
+  onSearch: (keyword: string) => void;
+}
+
+const RECENT_KEY = 'kh.agent.recent';
+
+function loadQuestions(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string').slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveQuestion(question: string): void {
+  const list = [question, ...loadQuestions().filter((item) => item !== question)].slice(0, 6);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+}
+
+type Health = { enabled: boolean; available: boolean; version: string | null; reason: string | null; provider: string };
+
+export default function AskPanel({ initialQuery, onClose, onSearch }: Props) {
+  const site = useSite();
+  const { toast } = useApp();
+  const [question, setQuestion] = useState(initialQuery);
+  const [result, setResult] = useState<AskResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [recent, setRecent] = useState<string[]>(() => loadQuestions());
+  const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setQuestion(initialQuery);
+  }, [initialQuery]);
+
+  useEffect(() => {
+    const area = areaRef.current;
+    area?.focus();
+    if (initialQuery) area?.setSelectionRange(initialQuery.length, initialQuery.length);
+  }, [initialQuery]);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .agentHealth()
+      .then((data) => {
+        if (alive) setHealth(data as Health);
+      })
+      .catch(() => {
+        if (alive) setHealth({ enabled: site.features.agent, available: false, version: null, reason: '无法获取 Agent 状态', provider: 'pi' });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [site.features.agent]);
+
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    setElapsed(0);
+    const timer = window.setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
+
+  // Auto-grow the textarea without layout thrash on every keystroke.
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    area.style.height = 'auto';
+    area.style.height = `${Math.min(area.scrollHeight, 168)}px`;
+  }, [question]);
+
+  const close = useCallback(() => {
+    abortRef.current?.abort();
+    onClose();
+  }, [onClose]);
+
+  const ask = useCallback(async () => {
+    const trimmed = question.trim();
+    if (!trimmed || busy) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const data = await api.ask(trimmed, controller.signal);
+      setResult(data);
+      saveQuestion(trimmed);
+      setRecent(loadQuestions());
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setError(err instanceof ApiError ? err.message : '提问失败');
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }, [question, busy]);
+
+  const cancel = () => {
+    abortRef.current?.abort();
+    setBusy(false);
+  };
+
+  const openHit = (hit: SearchHit) => {
+    close();
+    goToJump({ pid: hit.pid, anchor: hit.anchor }, `d/${hit.path.split('/').map(encodeURIComponent).join('/')}`);
+  };
+
+  const copyAnswer = async () => {
+    if (!result?.answer) return;
+    try {
+      await navigator.clipboard.writeText(result.answer);
+      toast('回答已复制', 'success');
+    } catch {
+      toast('复制失败', 'error');
+    }
+  };
+
+  const unavailable = health && !health.available;
+  const statusText = health === null ? '检查 Agent 状态…' : health.available ? `Agent 可用${health.version ? ` · v${health.version}` : ''}` : (health.reason ?? 'Agent 不可用');
+  const canAsk = Boolean(site.features.agent) && Boolean(question.trim()) && !busy;
+
+  return (
+    <div className="overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && close()}>
+      <div className="ask-panel" role="dialog" aria-modal="true" aria-label="向知识库提问">
+        <header className="ask-head">
+          <div className="ask-title">
+            <span className="ask-icon">
+              <SparklesIcon />
+            </span>
+            <div>
+              <strong>向知识库提问</strong>
+              <span className={`ask-status${health?.available ? ' on' : ''}`}>
+                <span className="status-dot" aria-hidden="true" />
+                {statusText}
+              </span>
+            </div>
+          </div>
+          <button type="button" className="icon-btn" onClick={close} aria-label="关闭提问面板">
+            <CloseIcon />
+          </button>
+        </header>
+
+        <div className="ask-input">
+          <textarea
+            ref={areaRef}
+            value={question}
+            rows={2}
+            placeholder="例如：LIS 报告无法回传，应该按什么顺序排查？"
+            onChange={(event) => setQuestion(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void ask();
+              }
+            }}
+            aria-label="你的问题"
+          />
+          <div className="ask-controls">
+            <span className="muted small">Enter 发送 · Shift+Enter 换行</span>
+            <span className="spacer" />
+            {busy ? (
+              <button type="button" className="btn ghost small" onClick={cancel}>
+                取消（{elapsed}s）
+              </button>
+            ) : (
+              <button type="button" className="btn primary small" onClick={() => void ask()} disabled={!canAsk}>
+                <SparklesIcon /> 提问
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="ask-body">
+          {!site.features.agent && (
+            <div className="notice warn">
+              <AlertIcon />
+              <div>
+                <strong>智能检索未启用</strong>
+                <p>服务端配置里 `agent.enabled` 为 false。普通搜索仍然可用。</p>
+              </div>
+            </div>
+          )}
+
+          {site.features.agent && unavailable && !result && (
+            <div className="notice warn">
+              <AlertIcon />
+              <div>
+                <strong>Agent 当前不可用</strong>
+                <p>{health?.reason ?? '请检查服务器上的 pi 可执行文件与模型配置。'}</p>
+                <p className="muted small">仍可用关键词搜索：</p>
+                <button type="button" className="btn ghost small" onClick={() => onSearch(question.trim())}>
+                  <SearchIcon /> 改用关键词搜索
+                </button>
+              </div>
+            </div>
+          )}
+
+          {error && <div className="notice error small">{error}</div>}
+
+          {!result && !busy && !error && site.features.agent && !unavailable && (
+            <div className="ask-idle">
+              {recent.length > 0 ? (
+                <>
+                  <div className="ask-idle-title">最近提问</div>
+                  <ul>
+                    {recent.map((item) => (
+                      <li key={item}>
+                        <button type="button" onClick={() => setQuestion(item)}>
+                          {item}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="muted">用自然语言描述问题，系统只在授权的知识空间里检索，并给出带出处的回答。</p>
+              )}
+              <p className="ask-hint muted small">
+                Agent 会区分「文档事实 / 推断 / 知识库未记录」；引用可在回答中点开跳到原文段落。不可用时自动降级为普通搜索。
+              </p>
+            </div>
+          )}
+
+          {busy && (
+            <div className="ask-loading">
+              <span className="spinner" />
+              <div>
+                <strong>正在检索并整理资料…</strong>
+                <p className="muted small">先本地检索相关文档，再交给 Agent 归纳；通常 3–15 秒，已用时 {elapsed}s。</p>
+              </div>
+            </div>
+          )}
+
+          {result && <AskResultView result={result} onOpenHit={openHit} onSearch={onSearch} onCopy={copyAnswer} onClose={close} />}
+        </div>
+
+        <footer className="panel-foot">
+          <span className="muted small">回答基于知识库文档生成，请以引用原文为准</span>
+          <span className="spacer" />
+          {site.features.search && (
+            <button type="button" className="linkish" onClick={() => onSearch(question.trim())}>
+              <SearchIcon /> 关键词搜索 <ArrowRight />
+            </button>
+          )}
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function AskResultView({
+  result,
+  onOpenHit,
+  onSearch,
+  onCopy,
+  onClose,
+}: {
+  result: AskResult;
+  onOpenHit: (hit: SearchHit) => void;
+  onSearch: (keyword: string) => void;
+  onCopy: () => void;
+  onClose: () => void;
+}) {
+  const site = useSite();
+  const fallback = result.fallback;
+  const failed = result.status !== 'ok';
+  const label = useMemo(() => statusLabel(result.status), [result.status]);
+
+  return (
+    <div className="ask-result">
+      {failed && (
+        <div className="notice warn small">
+          <AlertIcon />
+          <div>
+            <strong>{label}</strong>
+            <p>{result.message ?? '智能检索暂不可用，以下是普通搜索结果。'}</p>
+            <button type="button" className="btn ghost small" onClick={() => onSearch(result.fallback?.query ?? '')}>
+              <SearchIcon /> 改用关键词搜索
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!failed && result.answer && (
+        <section className="answer-block">
+          <div className="answer-head">
+            <span>回答</span>
+            {result.cached && <span className="pill">缓存</span>}
+            {result.took > 0 && <span className="muted small">{Math.round(result.took / 1000)}s</span>}
+            <span className="spacer" />
+            <button type="button" className="icon-btn" onClick={onCopy} aria-label="复制回答" title="复制回答">
+              <CopyIcon />
+            </button>
+          </div>
+          <AnswerText text={result.answer} citations={result.citations} />
+        </section>
+      )}
+
+      {!failed && result.message && <div className="notice info small">{result.message}</div>}
+
+      {result.citations.length > 0 && (
+        <section className="answer-block">
+          <div className="answer-head">出处（已校验）</div>
+          <ul className="cite-list">
+            {result.citations.map((citation) => (
+              <li key={`${citation.spaceId}:${citation.path}:${citation.anchor ?? ''}`}>
+                <button type="button" onClick={() => { onClose(); goToJump({ pid: null, anchor: citation.anchor }, citation.url); }}>
+                  <span className="cite-title">{citation.title}</span>
+                  <span className="cite-path">
+                    {citation.spaceName} · {citation.path}
+                    {citation.anchor ? `#${citation.anchor}` : ''}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {result.usedDocuments.length > 0 && (
+        <section className="answer-block">
+          <div className="answer-head">参考文档</div>
+          <ul className="used-list">
+            {result.usedDocuments.slice(0, site.ui.relatedLimit + 4).map((doc) => (
+              <li key={`${doc.spaceId}:${doc.path}`}>
+                <button type="button" onClick={() => { onClose(); goToJump({ pid: null, anchor: null }, doc.url); }}>
+                  {doc.title}
+                  <ArrowRight />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {fallback && fallback.hits.length > 0 && (
+        <section className="answer-block">
+          <div className="answer-head">普通搜索结果（{fallback.total}）</div>
+          <ul className="search-results compact">
+            {fallback.hits.slice(0, 8).map((hit) => (
+              <li key={`${hit.spaceId}:${hit.path}:${hit.pid ?? ''}`}>
+                <button type="button" onClick={() => onOpenHit(hit)}>
+                  <div className="hit-head">
+                    <span className="hit-title">{hit.title}</span>
+                    <span className="hit-space">{hit.spaceName}</span>
+                  </div>
+                  <div className="hit-snippet" dangerouslySetInnerHTML={{ __html: hit.snippet.replace(/<(?!\/?mark>)[^>]*>/g, '') }} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function statusLabel(status: AskResult['status']): string {
+  switch (status) {
+    case 'disabled':
+      return '智能检索未启用';
+    case 'unavailable':
+      return 'Agent 当前不可用';
+    case 'timeout':
+      return '智能检索超时';
+    case 'cancelled':
+      return '已取消';
+    case 'busy':
+      return '任务已满';
+    default:
+      return '智能检索失败';
+  }
+}

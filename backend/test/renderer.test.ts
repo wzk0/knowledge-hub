@@ -4,7 +4,7 @@ import { createMarkdownRenderer } from '../src/content/renderer.ts';
 import { configSchema } from '../src/config/schema.ts';
 
 const base = configSchema.parse({
-  spaces: [{ id: 's', name: 'S', root: './k' }],
+  space: { name: 'S', root: './k' },
 }).markdown;
 
 function renderer(overrides: Partial<typeof base> = {}) {
@@ -16,7 +16,7 @@ const ctx = (rel = 'dir/doc.md', opts: { linkExists?: (s: string, p: string) => 
   spaceId: 'demo',
   relPath: rel,
   docUrl: (sid: string, path: string, anchor?: string) => `/s/${sid}/${path}${anchor ? `#${anchor}` : ''}`,
-  assetUrl: (sid: string, path: string) => `/api/v1/spaces/${sid}/attachments/${path}`,
+  assetUrl: (_sid: string, path: string) => `/api/v1/attachments/${path}`,
   ...(opts.linkExists ? { linkExists: opts.linkExists } : {}),
 });
 
@@ -113,7 +113,7 @@ test('internal markdown links point at the reader route', () => {
   const out = render('[下一节](./02-下一节.md#常见问题) [同目录图](./images/a.png)\n', ctx('dir/doc.md', { linkExists: () => true }));
   assert.match(out.html, /href="\/s\/demo\/dir\/02-下一节\.md#%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98"/);
   assert.match(out.html, /data-internal="1"/);
-  assert.match(out.html, /href="\/api\/v1\/spaces\/demo\/attachments\/dir\/images\/a\.png"/);
+  assert.match(out.html, /href="\/api\/v1\/attachments\/dir\/images\/a\.png"/);
 });
 
 test('missing internal link targets are marked broken', () => {
@@ -126,7 +126,7 @@ test('missing internal link targets are marked broken', () => {
 test('images resolve relative paths and keep external URLs', () => {
   const render = renderer();
   const out = render('![本地](./img/x.png)\n\n![远程](https://cdn.example.com/y.png)\n', ctx('a/doc.md'));
-  assert.match(out.html, /src="\/api\/v1\/spaces\/demo\/attachments\/a\/img\/x\.png"/);
+  assert.match(out.html, /src="\/api\/v1\/attachments\/a\/img\/x\.png"/);
   assert.match(out.html, /src="https:\/\/cdn\.example\.com\/y\.png"/);
   assert.match(out.html, /loading="lazy"/);
 });

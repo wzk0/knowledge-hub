@@ -6,23 +6,16 @@ import type { DocResponse } from '../lib/types';
 import Toc from '../components/Toc';
 import SelectionPopover from '../components/SelectionPopover';
 import { applyPendingJump, enhanceArticle, navigateFromHref } from '../lib/docEnhance';
-import { ArrowLeft, ArrowRight, AlertIcon, ClockIcon, ExternalIcon } from '../components/Icons';
-import { relativeDate } from './Home';
+import { ArrowLeft, ArrowRight, AlertIcon, ClockIcon } from '../components/Icons';
 import { recordVisit } from '../lib/recent';
+import { relativeDate } from './Home';
 
-interface Props {
-  spaceId: string;
-  path: string;
-  spaceName: string;
-}
-
-export default function DocPage({ spaceId, path, spaceName }: Props) {
+export default function DocPage({ path }: { path: string }) {
   const site = useSite();
   const { toast } = useApp();
   const [data, setData] = useState<DocResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const articleRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -30,7 +23,7 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
     setLoading(true);
     setError(null);
     void api
-      .doc(spaceId, path)
+      .doc(path)
       .then((doc) => {
         if (!alive) return;
         setData(doc);
@@ -45,9 +38,8 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
     return () => {
       alive = false;
     };
-  }, [spaceId, path]);
+  }, [path]);
 
-  // Post-process the rendered article and restore the reading position.
   useEffect(() => {
     const body = bodyRef.current;
     if (!data || !body) return;
@@ -55,14 +47,23 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
       mermaid: site.markdown.mermaid,
       onInternalLink: (target) => navigateFromHref(target),
     });
+    // The document usually starts with its own H1; keep it in the DOM (anchors
+    // and search jumps rely on its id) but hide it, so the title, description
+    // and meta row follow the intended reading order.
+    const firstHeading = body.firstElementChild;
+    if (firstHeading instanceof HTMLHeadingElement && firstHeading.tagName === 'H1') {
+      const heading = (firstHeading.textContent ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const title = data.doc.title.replace(/\s+/g, ' ').trim().toLowerCase();
+      // Hide only when the body heading is really the same title (possibly with
+      // a prefix such as "HIS 门诊收费流程" vs "门诊收费流程").
+      if (heading && (title.includes(heading) || heading.includes(title))) firstHeading.hidden = true;
+    }
     void applyPendingJump(body).then((notice) => {
       if (notice) toast(notice.message, notice.kind);
     });
     return cleanup;
   }, [data, site.markdown.mermaid, toast]);
 
-  // Same-document jumps (re-clicking a favorite or a search hit): re-use the
-  // rendered article instead of remounting it.
   useEffect(() => {
     const handler = () => {
       const body = bodyRef.current;
@@ -78,8 +79,12 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
   useEffect(() => {
     if (!data) return;
     document.title = `${data.doc.title} · ${site.app.title}`;
-    recordVisit({ spaceId, spaceName, path: data.doc.path, title: data.doc.title });
-  }, [data, site.app.title, spaceId, spaceName]);
+    recordVisit({ spaceId: 'main', spaceName: site.space.name, path: data.doc.path, title: data.doc.title });
+  }, [data, site.app.title, site.space.name]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [path]);
 
   const breadcrumbClick = useCallback((target: string) => {
     navigate(target);
@@ -88,7 +93,7 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
   if (loading) {
     return (
       <div className="doc-layout">
-        <article className="doc">
+        <article className="doc-card">
           <div className="skeleton-title" />
           <div className="skeleton-line" />
           <div className="skeleton-line" />
@@ -101,7 +106,7 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
   if (error || !data) {
     return (
       <div className="doc-layout">
-        <article className="doc">
+        <article className="doc-card">
           <div className="notice error">
             <AlertIcon />
             <div>
@@ -109,33 +114,29 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
               <p>{error ?? '文档不存在'}</p>
             </div>
           </div>
-          <p>
-            <a
-              href={href(`s/${spaceId}`)}
-              onClick={(event) => {
-                event.preventDefault();
-                navigate(`s/${spaceId}`);
-              }}
-            >
-              返回 {spaceName} 首页
-            </a>
-          </p>
+          <button type="button" className="btn ghost" onClick={() => navigate('')}>
+            回到首页
+          </button>
         </article>
       </div>
     );
   }
 
   const doc = data.doc;
-  const hasOwnTitle = /<h1[\s>]/i.test(doc.html);
+  const crumbs = data.breadcrumbs.filter((crumb, index, list) => {
+    const normalize = (value: string) => value.replace(/^\d+[\s._-]+/, '').trim();
+    const previous = list[index - 1];
+    return !previous || normalize(crumb.name) !== normalize(previous.name);
+  });
   const showToc = site.ui.showToc && doc.toc.length > 1;
 
   return (
     <div className={`doc-layout${showToc ? ' with-toc' : ''}`}>
-      <article className="doc" ref={articleRef}>
-        {site.ui.showBreadcrumbs && data.breadcrumbs.length > 1 && (
+      <article className="doc-card">
+        {site.ui.showBreadcrumbs && crumbs.length > 1 && (
           <nav className="breadcrumbs" aria-label="位置">
-            {data.breadcrumbs.map((crumb, index) => {
-              const last = index === data.breadcrumbs.length - 1;
+            {crumbs.map((crumb, index) => {
+              const last = index === crumbs.length - 1;
               return (
                 <span key={`${crumb.path}-${index}`} className="crumb">
                   {last ? (
@@ -148,7 +149,7 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
                         breadcrumbClick(crumb.path);
                       }}
                     >
-                      {crumb.name}
+                      {crumb.type === 'space' ? '首页' : crumb.name}
                     </a>
                   )}
                   {!last && <span className="crumb-sep" aria-hidden="true">/</span>}
@@ -172,15 +173,15 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
           </div>
         )}
 
-        <header className={`doc-header${hasOwnTitle ? ' no-title' : ''}`}>
-          {!hasOwnTitle && <h1 className="doc-title">{doc.title}</h1>}
+        <header className="doc-header">
+          <h1 className="doc-title">{doc.title}</h1>
           {doc.description && <p className="doc-description">{doc.description}</p>}
           <div className="doc-meta">
             {site.ui.showTags && doc.tags.length > 0 && (
               <div className="doc-tags">
                 {doc.tags.map((tag) => (
                   <span key={tag} className="tag">
-                    {tag}
+                    #{tag}
                   </span>
                 ))}
               </div>
@@ -208,10 +209,10 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
               {data.prev ? (
                 <a
                   className="prev-next-item prev"
-                  href={href(`s/${spaceId}/${data.prev.path.split('/').map(encodeURIComponent).join('/')}`)}
+                  href={href(`d/${data.prev.path.split('/').map(encodeURIComponent).join('/')}`)}
                   onClick={(event) => {
                     event.preventDefault();
-                    navigate(`s/${spaceId}/${data.prev?.path}`);
+                    navigate(`d/${data.prev?.path}`);
                   }}
                 >
                   <span className="label">
@@ -225,10 +226,10 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
               {data.next && (
                 <a
                   className="prev-next-item next"
-                  href={href(`s/${spaceId}/${data.next.path.split('/').map(encodeURIComponent).join('/')}`)}
+                  href={href(`d/${data.next.path.split('/').map(encodeURIComponent).join('/')}`)}
                   onClick={(event) => {
                     event.preventDefault();
-                    navigate(`s/${spaceId}/${data.next?.path}`);
+                    navigate(`d/${data.next?.path}`);
                   }}
                 >
                   <span className="label">
@@ -247,10 +248,10 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
                 {data.related.map((item) => (
                   <li key={item.path}>
                     <a
-                      href={href(`s/${spaceId}/${item.path.split('/').map(encodeURIComponent).join('/')}`)}
+                      href={href(`d/${item.path.split('/').map(encodeURIComponent).join('/')}`)}
                       onClick={(event) => {
                         event.preventDefault();
-                        navigate(`s/${spaceId}/${item.path}`);
+                        navigate(`d/${item.path}`);
                       }}
                     >
                       <span className="related-title">{item.title}</span>
@@ -263,21 +264,13 @@ export default function DocPage({ spaceId, path, spaceName }: Props) {
             </section>
           )}
 
-          {site.ui.showSource && (
-            <p className="doc-source">
-              <span>{doc.path}</span>
-              <a href={`${window.__KH__?.basePath ?? '/'}api/v1/spaces/${encodeURIComponent(spaceId)}/raw/${doc.path.split('/').map(encodeURIComponent).join('/')}`} target="_blank" rel="noreferrer">
-                查看 Markdown 原文 <ExternalIcon />
-              </a>
-            </p>
-          )}
         </footer>
       </article>
 
       {showToc && <Toc entries={doc.toc} depth={site.ui.tocDepth} smoothScroll={site.ui.smoothScroll} />}
 
       {site.features.favorites && site.ui.showFavorites && (
-        <SelectionPopover containerRef={bodyRef} space={{ id: spaceId, name: spaceName }} doc={{ path: doc.path, title: doc.title }} />
+        <SelectionPopover containerRef={bodyRef} space={{ id: 'main', name: site.space.name }} doc={{ path: doc.path, title: doc.title }} />
       )}
       <button
         type="button"

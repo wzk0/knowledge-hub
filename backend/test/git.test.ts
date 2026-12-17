@@ -38,15 +38,11 @@ async function makeRemote(files: Record<string, string>): Promise<{ remote: stri
 
 function configWithGit(remote: string, extra: Record<string, unknown> = {}): string {
   return baseConfig({
-    spaces: [
-      {
-        id: 'demo',
-        name: '演示空间',
-        root: './knowledge/demo',
-        enabled: true,
-        git: { enabled: true, remote, branch: 'main', fetch: { enabled: true, interval: '24h' }, ...extra },
-      },
-    ],
+    space: {
+      name: '演示空间',
+      root: './knowledge/demo',
+      git: { enabled: true, remote, branch: 'main', fetch: { enabled: true, interval: '24h' }, ...extra },
+    },
     git: { enabled: true, network_retries: 0, retry_backoff: '1s' },
   });
 }
@@ -58,13 +54,13 @@ test('git sync exports the fetched tree without a working copy', async () => {
   });
   const fixture = await createFixture({ config: configWithGit(`file://${remote}`) });
 
-  const outcome = await fixture.runtime.git.syncSpace('demo', { reason: 'test' });
+  const outcome = await fixture.runtime.git.syncSpace('main', { reason: 'test' });
   assert.equal(outcome.ok, true, outcome.error);
   assert.equal(outcome.files, 2);
 
-  const current = path.join(fixture.root, 'data/sync/demo/current');
+  const current = path.join(fixture.root, 'data/sync/main/current');
   assert.ok(existsSync(current));
-  const served = await fixture.runtime.content.render('demo', 'HIS/01-收费.md');
+  const served = await fixture.runtime.content.render('main', 'HIS/01-收费.md');
   assert.match(served.rendered.html, /远端版本的收费说明/);
   assert.equal(served.meta.title, '收费');
 
@@ -80,16 +76,16 @@ test('git sync exports the fetched tree without a working copy', async () => {
   git(work, ['add', '-A']);
   git(work, ['commit', '-m', 'update']);
   git(work, ['push']);
-  const second = await fixture.runtime.git.syncSpace('demo', { reason: 'test' });
+  const second = await fixture.runtime.git.syncSpace('main', { reason: 'test' });
   assert.equal(second.ok, true, second.error);
-  const updated = await fixture.runtime.content.render('demo', 'HIS/01-收费.md');
+  const updated = await fixture.runtime.content.render('main', 'HIS/01-收费.md');
   assert.match(updated.rendered.html, /更新后的收费说明/);
 
   // Index follows the export when configured to do so.
   const search = fixture.runtime.index.query('更新后的收费说明');
   assert.ok(search.total >= 1);
 
-  const status = fixture.runtime.git.status('demo')[0];
+  const status = fixture.runtime.git.status('main')[0];
   assert.equal(status?.inProgress, false);
   assert.ok(status?.lastSuccess);
   await fixture.close();
@@ -108,21 +104,21 @@ test('symlinks inside the repository are not served', async () => {
   git(work, ['push', '-u', 'origin', 'main']);
 
   const fixture = await createFixture({ config: configWithGit(`file://${remote}`) });
-  const outcome = await fixture.runtime.git.syncSpace('demo', { reason: 'test' });
+  const outcome = await fixture.runtime.git.syncSpace('main', { reason: 'test' });
   assert.equal(outcome.ok, true, outcome.error);
-  const exported = path.join(fixture.root, 'data/sync/demo/current/passwd.md');
+  const exported = path.join(fixture.root, 'data/sync/main/current/passwd.md');
   assert.equal(existsSync(exported), false, 'symlink must be removed from the export');
-  const res = await fetch(`${fixture.url}/api/v1/spaces/demo/docs/passwd.md`);
+  const res = await fetch(`${fixture.url}/api/v1/docs/passwd.md`);
   assert.equal(res.status, 404);
   await fixture.close();
 });
 
 test('fetch failures are recorded and do not crash the service', async () => {
   const fixture = await createFixture({ config: configWithGit('file:///nonexistent/repo.git') });
-  const outcome = await fixture.runtime.git.syncSpace('demo', { reason: 'test' });
+  const outcome = await fixture.runtime.git.syncSpace('main', { reason: 'test' });
   assert.equal(outcome.ok, false);
   assert.ok(outcome.error && outcome.error.length > 0);
-  const status = fixture.runtime.git.status('demo')[0];
+  const status = fixture.runtime.git.status('main')[0];
   assert.ok(status?.lastError);
   assert.equal(status?.inProgress, false);
   // Plain search still works.
@@ -136,7 +132,7 @@ test('token auth without the environment variable fails with a clear message', a
     env: {},
     config: configWithGit(`file://${remote}`, { auth: { type: 'token', token_env: 'KH_TEST_MISSING_TOKEN' } }),
   });
-  const outcome = await fixture.runtime.git.syncSpace('demo', { reason: 'test' });
+  const outcome = await fixture.runtime.git.syncSpace('main', { reason: 'test' });
   assert.equal(outcome.ok, false);
   assert.match(outcome.error ?? '', /KH_TEST_MISSING_TOKEN/);
   await fixture.close();
@@ -146,8 +142,8 @@ test('concurrent sync requests for the same space share one run', async () => {
   const { remote } = await makeRemote({ 'README.md': '# x\n' });
   const fixture = await createFixture({ config: configWithGit(`file://${remote}`) });
   const [a, b] = await Promise.all([
-    fixture.runtime.git.syncSpace('demo', { reason: 'test' }),
-    fixture.runtime.git.syncSpace('demo', { reason: 'test' }),
+    fixture.runtime.git.syncSpace('main', { reason: 'test' }),
+    fixture.runtime.git.syncSpace('main', { reason: 'test' }),
   ]);
   assert.equal(a, b, 'the same promise should be returned');
   assert.equal(a.ok, true);
@@ -157,7 +153,7 @@ test('concurrent sync requests for the same space share one run', async () => {
 test('scheduler records git fetch tasks', async () => {
   const { remote } = await makeRemote({ 'README.md': '# x\n' });
   const fixture = await createFixture({ config: configWithGit(`file://${remote}`) });
-  const records = await fixture.runtime.scheduler.runGitFetch('demo');
+  const records = await fixture.runtime.scheduler.runGitFetch('main');
   assert.equal(records.length, 1);
   assert.equal(records[0]?.ok, true);
   assert.ok(records[0]?.finishedAt);
@@ -169,7 +165,7 @@ test('remote urls with embedded credentials are hidden from status output', asyn
   const fixture = await createFixture({
     config: configWithGit('https://user:supersecret@example.com/repo.git'),
   });
-  const status = JSON.stringify(fixture.runtime.git.status('demo'));
+  const status = JSON.stringify(fixture.runtime.git.status('main'));
   assert.ok(!status.includes('supersecret'), status);
   assert.ok(status.includes('***@'));
   await fixture.close();
@@ -180,7 +176,7 @@ test('git space falls back to the configured root before the first sync', async 
     config: configWithGit('file:///nonexistent/repo.git'),
     files: { 'knowledge/demo/local.md': '# 本地占位\n\n同步前的占位内容。\n' },
   });
-  const doc = await fixture.runtime.content.render('demo', 'local.md');
+  const doc = await fixture.runtime.content.render('main', 'local.md');
   assert.match(doc.rendered.html, /同步前的占位内容/);
   await fixture.close();
   void mkdirSync;

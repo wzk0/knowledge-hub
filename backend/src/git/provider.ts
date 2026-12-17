@@ -111,7 +111,7 @@ export class GitSync {
   /** On startup: point the content root at the last successful export, if any. */
   async restoreRoots(): Promise<void> {
     for (const space of this.config.spaces) {
-      if (!space.git.enabled || !space.enabled) continue;
+      if (!space.git.enabled) continue;
       const current = this.currentPath(space);
       if (existsSync(current)) {
         this.ensureStatus(space).exportedAt = (await fsp.stat(current)).mtime.toISOString();
@@ -188,7 +188,7 @@ export class GitSync {
   }
 
   async syncAll(): Promise<SyncOutcome[]> {
-    const spaces = this.config.spaces.filter((s) => s.git.enabled && s.enabled);
+    const spaces = this.config.spaces.filter((s) => s.git.enabled);
     const results: SyncOutcome[] = [];
     const limit = Math.max(1, this.config.git.concurrency);
     const queue = [...spaces];

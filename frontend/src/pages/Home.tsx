@@ -1,30 +1,30 @@
 import { useEffect, useState } from 'react';
-import { api, docHref, href } from '../lib/api';
+import { api, href } from '../lib/api';
 import { navigate } from '../lib/router';
 import { useApp, useSite } from '../lib/app-context';
-import type { RecentDoc, SpaceSummary, TagCount } from '../lib/types';
-import { ArrowRight, BookIcon, ClockIcon, SearchIcon } from '../components/Icons';
+import type { RecentDoc, TagCount, TreeResponse } from '../lib/types';
+import { ClockIcon, SearchIcon, SparklesIcon } from '../components/Icons';
 
 export default function Home() {
   const site = useSite();
-  const { openSearch } = useApp();
-  const [spaces, setSpaces] = useState<SpaceSummary[]>([]);
+  const { openSearch, openAsk } = useApp();
   const [recent, setRecent] = useState<RecentDoc[]>([]);
   const [tags, setTags] = useState<TagCount[]>([]);
+  const [tree, setTree] = useState<TreeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     void (async () => {
       try {
-        const [spaceList, recentList] = await Promise.all([
-          api.spaces(),
+        const [recentList, treeData] = await Promise.all([
           site.app.home.show_recent ? api.recent(site.app.home.recent_limit) : Promise.resolve({ recent: [] }),
+          api.tree(),
         ]);
         const tagList = site.features.tags ? await api.tags().catch(() => ({ tags: [] })) : { tags: [] };
         if (!alive) return;
-        setSpaces(spaceList.spaces);
         setRecent(recentList.recent);
+        setTree(treeData);
         setTags(tagList.tags);
       } catch (err) {
         if (alive) setError((err as Error).message);
@@ -35,143 +35,148 @@ export default function Home() {
     };
   }, [site.app.home.recent_limit, site.app.home.show_recent, site.features.tags]);
 
-  const docs = spaces.reduce((n, s) => n + s.docs, 0);
+  const docs = tree?.docs.length ?? site.stats?.docs ?? 0;
+  const dirs = (tree?.tree ?? []).filter((node) => node.type === 'dir');
+  const openDoc = (path: string) => navigate(`d/${path.split('/').map(encodeURIComponent).join('/')}`);
 
   return (
-    <div className="home">
-      <section className="hero">
-        {site.app.home.show_welcome && (site.app.welcome || site.app.intro) && (
+    <div className="page">
+      <header className="page-head">
+        {site.app.home.show_welcome && (
           <>
-            <h1 className="hero-title">{site.app.welcome || site.app.title}</h1>
-            {site.app.intro && <p className="hero-intro">{site.app.intro}</p>}
+            <h1>{site.space.name || site.app.title}</h1>
+            {(site.space.description || site.app.intro) && <p className="page-lede">{site.space.description || site.app.intro}</p>}
           </>
         )}
-        {site.features.search && (
-          <button type="button" className="hero-search" onClick={openSearch}>
-            <SearchIcon />
-            <span>在所有知识空间中搜索…</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-        )}
-        {site.app.home.show_statistics && (
-          <div className="hero-stats">
-            <span>
-              <strong>{spaces.length}</strong> 个知识空间
-            </span>
-            <span className="dot" aria-hidden="true" />
-            <span>
-              <strong>{docs}</strong> 篇文档
-            </span>
-            {site.features.smartSearch && (
-              <>
-                <span className="dot" aria-hidden="true" />
-                <span className="agent-status">
-                  <span className={`status-dot${site.status?.agent?.available ? ' on' : ''}`} aria-hidden="true" />
-                  智能检索{site.status?.agent?.available ? '可用' : '未启用'}
-                </span>
-              </>
-            )}
-          </div>
-        )}
-      </section>
+        <div className="stat-row">
+          <span>
+            <strong>{docs}</strong> 篇文档
+          </span>
+          {recent[0]?.updatedAt && (
+            <>
+              <span className="dot" aria-hidden="true" />
+              <span>
+                <ClockIcon /> 更新于 {relativeDate(recent[0].updatedAt)}
+              </span>
+            </>
+          )}
+          {site.space.git && (
+            <>
+              <span className="dot" aria-hidden="true" />
+              <span className="pill">Git 同步</span>
+            </>
+          )}
+        </div>
+      </header>
 
       {error && <div className="notice error">{error}</div>}
 
-      {site.app.home.show_spaces && (
-        <section className="home-section">
+      <section className="quick-card">
+        {site.features.search && (
+          <button type="button" className="quick-btn" onClick={() => openSearch()}>
+            <SearchIcon />
+            <span>搜索标题、正文、标签…</span>
+            <kbd>⌘K</kbd>
+          </button>
+        )}
+        {site.features.agent && (
+          <button type="button" className="quick-btn quick-btn--ask" onClick={() => openAsk()}>
+            <SparklesIcon />
+            <span>向知识库提问</span>
+            <kbd>⌘J</kbd>
+          </button>
+        )}
+      </section>
+
+      {site.app.home.show_recent && recent.length > 0 && (
+        <section className="section">
           <div className="section-head">
-            <h2>知识空间</h2>
+            <h2>最近更新</h2>
+            <span className="muted small">{recent.length} 篇</span>
           </div>
-          <div className="space-grid">
-            {spaces.map((space) => (
-              <a
-                key={space.id}
-                className="space-card"
-                href={href(`s/${space.id}`)}
-                onClick={(event) => {
-                  event.preventDefault();
-                  navigate(`s/${space.id}`);
-                }}
-              >
-                <div className="space-card-icon" aria-hidden="true">
-                  <BookIcon />
-                </div>
-                <div className="space-card-body">
-                  <h3>{space.name}</h3>
-                  <p>{space.description || '尚未填写简介'}</p>
-                  <div className="space-card-meta">
-                    <span>{space.docs} 篇</span>
-                    {space.updatedAt && (
-                      <span>
-                        <ClockIcon /> {relativeDate(space.updatedAt)}
-                      </span>
-                    )}
-                    {space.git.enabled && <span className="pill">Git 同步</span>}
+          <div className="memo-list">
+            {recent.map((doc) => {
+              const parent = doc.path.includes('/') ? doc.path.split('/')[0] ?? '' : '';
+              const label = parent ? parent.replace(/^\d+[\s._-]+/, '') : site.space.name || site.app.name;
+              return (
+                <a
+                  key={doc.path}
+                  className="memo-card"
+                  href={href(`d/${doc.path.split('/').map(encodeURIComponent).join('/')}`)}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    openDoc(doc.path);
+                  }}
+                >
+                  <div className="memo-head">
+                    <span className="memo-avatar" aria-hidden="true">{label.slice(0, 1)}</span>
+                    <span className="memo-author">{label}</span>
+                    <span className="memo-time">{relativeDate(doc.updatedAt)}</span>
                   </div>
-                </div>
-                <ArrowRight className="space-card-arrow" />
-              </a>
-            ))}
+                  <h3 className="memo-title">{doc.title}</h3>
+                  {doc.description && <p className="memo-desc">{doc.description}</p>}
+                  {doc.tags.length > 0 && (
+                    <div className="memo-tags">
+                      {doc.tags.slice(0, 4).map((tag) => (
+                        <span key={tag} className="memo-tag">#{tag}</span>
+                      ))}
+                    </div>
+                  )}
+                </a>
+              );
+            })}
           </div>
         </section>
       )}
 
-      {site.app.home.show_recent && recent.length > 0 && (
-        <section className="home-section">
+      {dirs.length > 0 && (
+        <section className="section">
           <div className="section-head">
-            <h2>最近更新</h2>
-            <span className="muted">按文件更新时间排序</span>
+            <h2>目录</h2>
           </div>
-          <ul className="recent-list">
-            {recent.map((doc) => (
-              <li key={`${doc.spaceId}:${doc.path}`}>
-                <a
-                  href={docHref(doc.spaceId, doc.path)}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    navigate(`s/${doc.spaceId}/${doc.path}`);
-                  }}
-                >
-                  <div className="recent-main">
-                    <span className="recent-title">{doc.title}</span>
-                    {doc.description && <span className="recent-desc">{doc.description}</span>}
-                  </div>
-                  <div className="recent-meta">
-                    <span className="space-tag">{doc.spaceName}</span>
-                    <span className="muted">{relativeDate(doc.updatedAt)}</span>
-                  </div>
-                </a>
-              </li>
+          <div className="dir-chips">
+            {dirs.map((dir) => (
+              <button key={dir.path} type="button" className="dir-chip" onClick={() => openDoc(firstDocPath(dir) ?? dir.path)}>
+                <span className="dir-chip-name">{dir.title}</span>
+                <span className="dir-chip-count">{dir.childCount ?? 0}</span>
+              </button>
             ))}
-          </ul>
+          </div>
         </section>
       )}
 
       {tags.length > 0 && (
-        <section className="home-section">
+        <section className="section">
           <div className="section-head">
             <h2>标签</h2>
           </div>
           <div className="tag-cloud">
-            {tags.slice(0, 40).map((tag) => (
-              <button
-                key={tag.tag}
-                type="button"
-                className="tag-chip"
-                onClick={() => {
-                  openSearch();
-                  window.dispatchEvent(new CustomEvent('kh:search-prefill', { detail: tag.tag }));
-                }}
-              >
-                {tag.tag}
+            {tags.slice(0, 32).map((tag) => (
+              <button key={tag.tag} type="button" className="tag-chip" onClick={() => openSearch(tag.tag)}>
+                #{tag.tag}
                 <span className="tag-count">{tag.count}</span>
               </button>
             ))}
           </div>
         </section>
       )}
+
+      {docs === 0 && !error && (
+        <div className="notice info">
+          这个知识库还没有内容。把 Markdown 文件放进服务器配置的内容目录即可（前端不提供编辑入口）。
+        </div>
+      )}
     </div>
   );
+}
+
+function firstDocPath(node: import('../lib/types').TreeNode): string | null {
+  if (node.type === 'doc') return node.path;
+  for (const child of node.children ?? []) {
+    const found = firstDocPath(child);
+    if (found) return found;
+  }
+  return null;
 }
 
 export function relativeDate(iso: string): string {

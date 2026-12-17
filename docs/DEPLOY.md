@@ -19,7 +19,7 @@
 mkdir -p knowledge-hub && cd knowledge-hub
 git clone <repo> app && cp -r app/config app/compose.yaml app/.env.example .
 cp config/config.example.yaml config/config.yaml
-cp .env.example .env        # 填 GHIS_GIT_TOKEN / AGENT_API_KEY（可选）
+cp .env.example .env        # 填 KNOWLEDGE_GIT_TOKEN / AGENT_API_KEY（可选）
 mkdir -p knowledge data
 # 把 Markdown 放进 knowledge/<space-id>/
 docker compose up -d --build
@@ -172,4 +172,4 @@ Git 空间若启用了同步，可以只恢复 `config/`，然后 `git:fetch` �
 | 搜索无结果 | `index:rebuild`；确认空间 `search.enabled: true`；`search.min_query_length` |
 | Git 同步失败 | `env:check` 看 Token；`git:fetch <space>` 看 stderr；私有库分支名是否正确 |
 | Agent 不可用 | `/api/v1/agent/health` 的 `reason`；确认 `pi --version` 在服务用户下可执行 |
-| 内存偏高 | 知识库很大时索引常驻内存；可缩小 `spaces[]` 范围或关闭某些空间索引 |
+| 内存偏高 | 知识库很大时索引常驻内存；可缩小 `space.exclude` 范围或关闭 `space.search.enabled` |

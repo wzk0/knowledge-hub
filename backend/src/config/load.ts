@@ -155,60 +155,49 @@ export function validateSemantics(config: RawConfig, opts: { skipFsChecks?: bool
   const errors: string[] = [];
   const { env, warnings } = opts;
 
-  const ids = new Set<string>();
-  const roots = new Map<string, string>();
   for (const space of config.spaces) {
-    if (ids.has(space.id)) errors.push(`spaces: duplicate space id "${space.id}"`);
-    ids.add(space.id);
     const rootKey = path.resolve(space.root);
-    const clash = roots.get(rootKey);
-    if (clash) errors.push(`spaces.${space.id}.root: same directory as space "${clash}" (${rootKey})`);
-    roots.set(rootKey, space.id);
 
     if (!opts.skipFsChecks) {
       if (!existsSync(rootKey)) {
-        warnings.push(`spaces.${space.id}.root does not exist yet: ${rootKey} (create it or enable git sync)`);
+        warnings.push(`space.root does not exist yet: ${rootKey} (create it or enable git sync)`);
       } else {
         try {
-          if (!statSync(rootKey).isDirectory()) errors.push(`spaces.${space.id}.root is not a directory: ${rootKey}`);
+          if (!statSync(rootKey).isDirectory()) errors.push(`space.root is not a directory: ${rootKey}`);
         } catch (err) {
-          errors.push(`spaces.${space.id}.root: ${(err as Error).message}`);
+          errors.push(`space.root: ${(err as Error).message}`);
         }
       }
     }
 
     if (space.git.enabled) {
-      if (!space.git.remote) errors.push(`spaces.${space.id}.git.remote is required when git is enabled`);
+      if (!space.git.remote) errors.push(`space.git.remote is required when git is enabled`);
       if (space.git.remote) {
         const scheme = space.git.remote.includes('://') ? space.git.remote.split('://')[0] : space.git.remote.includes('@') ? 'ssh' : '';
-        if (!scheme) errors.push(`spaces.${space.id}.git.remote must be an URL (git@host:path is treated as ssh)`);
+        if (!scheme) errors.push(`space.git.remote must be an URL (git@host:path is treated as ssh)`);
         else if (!config.git.allowed_remote_schemes.includes(scheme as string)) {
-          errors.push(`spaces.${space.id}.git.remote scheme "${scheme}" is not in git.allowed_remote_schemes`);
+          errors.push(`space.git.remote scheme "${scheme}" is not in git.allowed_remote_schemes`);
         }
       }
       if (space.git.auth.type === 'token') {
         if (!space.git.auth.token_env) {
-          errors.push(`spaces.${space.id}.git.auth.token_env is required for token auth`);
+          errors.push(`space.git.auth.token_env is required for token auth`);
         } else if (!env[space.git.auth.token_env]) {
           warnings.push(
-            `spaces.${space.id}.git: environment variable ${space.git.auth.token_env} is not set — fetch will fail until it is provided`,
+            `space.git: environment variable ${space.git.auth.token_env} is not set — fetch will fail until it is provided`,
           );
         }
       }
       if (space.git.auth.type === 'ssh') {
-        if (!space.git.auth.ssh_key_path) errors.push(`spaces.${space.id}.git.auth.ssh_key_path is required for ssh auth`);
+        if (!space.git.auth.ssh_key_path) errors.push(`space.git.auth.ssh_key_path is required for ssh auth`);
         else if (!opts.skipFsChecks && !existsSync(space.git.auth.ssh_key_path)) {
-          errors.push(`spaces.${space.id}.git.auth.ssh_key_path does not exist: ${space.git.auth.ssh_key_path}`);
+          errors.push(`space.git.auth.ssh_key_path does not exist: ${space.git.auth.ssh_key_path}`);
         }
       }
     }
     if (space.git.auth.type === 'token' && !space.git.enabled) {
-      warnings.push(`spaces.${space.id}.git.auth is configured but git is disabled`);
+      warnings.push(`space.git.auth is configured but git is disabled`);
     }
-  }
-
-  if (!ids.has(config.spaces.find((s) => s.enabled)?.id ?? '')) {
-    errors.push('spaces: at least one space must be enabled');
   }
 
   if (config.markdown.toc.min_depth > config.markdown.toc.max_depth) {
@@ -223,12 +212,8 @@ export function validateSemantics(config: RawConfig, opts: { skipFsChecks?: bool
         warnings.push(`agent.prompt.system_file not found: ${config.agent.prompt.system_file} (using built-in prompt)`);
       }
     }
-    const allowed = config.agent.knowledge.allowed_spaces;
-    if (allowed.length === 0) {
-      warnings.push('agent.knowledge.allowed_spaces is empty: falling back to spaces with agent.allowed = true');
-    }
-    for (const id of allowed) {
-      if (!ids.has(id)) errors.push(`agent.knowledge.allowed_spaces references unknown space "${id}"`);
+    if (!config.spaces[0]?.agent.allowed) {
+      warnings.push('space.agent.allowed is false: the agent will refuse every question');
     }
     if (config.agent.pi.api_key_env && !env[config.agent.pi.api_key_env]) {
       warnings.push(`agent.pi.api_key_env "${config.agent.pi.api_key_env}" is not set in the environment`);
@@ -316,7 +301,7 @@ export function parseConfigDocument(text: string, env: NodeJS.ProcessEnv, warnin
   const interpolated = interpolateEnv(doc, env, missing) as Record<string, any>;
   for (const name of missing) warnings.push(`environment variable ${name} is referenced but not set (empty value used)`);
   // Fill in every defaulted section so env overrides never hit `undefined`.
-  interpolated.spaces ??= [];
+  interpolated.space ??= {};
   for (const key of ['app', 'server', 'storage', 'runtime', 'markdown', 'search', 'agent', 'git', 'scheduler', 'api', 'security', 'logging', 'cache', 'performance', 'backup', 'ui'] as const) {
     interpolated[key] ??= {};
   }
@@ -368,26 +353,30 @@ export function loadConfig(configPath?: string, opts: LoadOptions = {}): LoadedC
   if (!text.trim()) throw new ConfigError(`配置文件为空: ${filePath}`);
 
   const raw = parseConfigDocument(text, env, warnings);
-  if (!Array.isArray(raw.spaces) || raw.spaces.length === 0) {
-    throw new ConfigError(`配置缺少知识空间定义（spaces 至少需要一个条目）`, ['spaces: 至少配置一个知识空间']);
+  if (!raw.space || typeof raw.space !== 'object' || Array.isArray(raw.space)) {
+    throw new ConfigError(`配置缺少知识空间定义（space 为必填块）`, ['space: 必须配置一个知识空间']);
   }
-  for (const space of raw.spaces as Record<string, any>[]) {
-    if (space && typeof space === 'object') {
-      space.git ??= {};
-      space.git.auth ??= {};
-      space.git.fetch ??= {};
-      space.exclude ??= {};
-      space.attachments ??= {};
-      space.frontmatter ??= {};
-      space.search ??= {};
-      space.agent ??= {};
-    }
+  {
+    const space = raw.space as Record<string, any>;
+    space.git ??= {};
+    space.git.auth ??= {};
+    space.git.fetch ??= {};
+    space.exclude ??= {};
+    space.attachments ??= {};
+    space.frontmatter ??= {};
+    space.search ??= {};
+    space.agent ??= {};
+  }
+  if (Array.isArray((raw as Record<string, any>).spaces)) {
+    throw new ConfigError('配置格式已变更：本版本一个站点只对应一个知识空间，请把 spaces[0] 的内容移到 space:', [
+      'space: 使用单一知识空间配置（旧的多空间写法已不再支持）',
+    ]);
   }
 
   const jsonSchema = configJsonSchema();
   const unknownKeys = collectUnknownKeys(raw, jsonSchema);
 
-  let parsed: RawConfig;
+  let parsed: z.output<typeof configSchema>;
   try {
     parsed = configSchema.parse(raw);
   } catch (error) {
@@ -397,13 +386,14 @@ export function loadConfig(configPath?: string, opts: LoadOptions = {}): LoadedC
     throw error;
   }
 
-  deriveDirs(parsed, rootDir);
+  const config: RawConfig = { ...parsed, spaces: [{ ...parsed.space, id: 'main' }] };
+  deriveDirs(config, rootDir);
 
-  const errors = validateSemantics(parsed, { skipFsChecks: opts.skipFsChecks, env, warnings });
+  const errors = validateSemantics(config, { skipFsChecks: opts.skipFsChecks, env, warnings });
   if (errors.length) throw new ConfigError(`配置不合法 (${filePath})`, errors);
   if (!existsSync(filePath)) throw new ConfigError(CONFIG_MISSING_HINT(filePath));
 
-  const hash = createHash('sha256').update(JSON.stringify(parsed)).digest('hex').slice(0, 16);
+  const hash = createHash('sha256').update(JSON.stringify(config)).digest('hex').slice(0, 16);
 
   try {
     realpathSync(filePath);
@@ -411,7 +401,7 @@ export function loadConfig(configPath?: string, opts: LoadOptions = {}): LoadedC
     /* ignore */
   }
 
-  return { config: parsed, configPath: filePath, rootDir, hash, warnings, unknownKeys };
+  return { config, configPath: filePath, rootDir, hash, warnings, unknownKeys };
 }
 
 /**
@@ -459,7 +449,6 @@ export function publicSiteConfig(loaded: LoadedConfig, version: string) {
       showRelated: c.ui.show_related,
       relatedLimit: c.ui.related_limit,
       showUpdatedAt: c.ui.show_updated_at,
-      showSource: c.ui.show_source,
       showTags: c.ui.show_tags,
       showRecentDocuments: c.ui.show_recent_documents,
       showStatistics: c.ui.show_statistics,
@@ -490,20 +479,16 @@ export function publicSiteConfig(loaded: LoadedConfig, version: string) {
       agent: c.agent.enabled,
       smartSearch: c.agent.enabled && c.agent.features.smart_search,
       qa: c.agent.enabled && c.agent.features.qa,
-      gitSync: c.spaces.some((s) => s.git.enabled) && c.git.enabled,
+      gitSync: c.space.git.enabled && c.git.enabled,
       favorites: c.ui.show_favorites,
       tags: c.api.tags_enabled && c.search.enabled,
     },
-    spaces: c.spaces
-      .filter((s) => s.enabled)
-      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-      .map((s) => ({
-        id: s.id,
-        name: s.name,
-        description: s.description,
-        icon: s.icon,
-        defaultDocument: s.default_document,
-        git: s.git.enabled,
-      })),
+    space: {
+      name: c.space.name,
+      description: c.space.description,
+      icon: c.space.icon,
+      defaultDocument: c.space.default_document,
+      git: c.space.git.enabled,
+    },
   };
 }

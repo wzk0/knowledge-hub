@@ -97,11 +97,11 @@ test('index updates incrementally and removes deleted documents', async () => {
   const file = `${fixture.root}/knowledge/demo/HIS/01-门诊收费流程.md`;
   const { writeFile, rm } = await import('node:fs/promises');
   await writeFile(file, '# 门诊收费流程\n\n内容已改写为完全不同的主题：药品库存。\n', 'utf8');
-  await fixture.runtime.indexer.syncSpace('demo', { force: true });
+  await fixture.runtime.indexer.syncSpace('main', { force: true });
   const afterEdit = fixture.runtime.index.query('药品库存');
   assert.ok(afterEdit.total >= 1);
   await rm(file);
-  await fixture.runtime.indexer.syncSpace('demo', { force: true });
+  await fixture.runtime.indexer.syncSpace('main', { force: true });
   const afterDelete = fixture.runtime.index.query('药品库存');
   assert.equal(afterDelete.hits.filter((h) => h.path.includes('01-门诊收费流程')).length, 0);
   await fixture.close();
@@ -122,19 +122,10 @@ test('snapshot round-trips through gzip', async () => {
   await fixture.close();
 });
 
-test('search honours the space filter and per-space disable', async () => {
+test('search can be disabled for the site', async () => {
   const fixture = await createFixture({
-    config: (await import('./helpers.ts')).baseConfig({
-      spaces: [
-        { id: 'demo', name: '演示空间', root: './knowledge/demo', enabled: true },
-        { id: 'other', name: '另一个', root: './knowledge/other', enabled: true, search: { enabled: false } },
-      ],
-    }),
-    files: { 'knowledge/other/doc.md': '# 门诊收费\n\n另一个空间也有门诊收费。\n' },
+    config: (await import('./helpers.ts')).baseConfig({ search: { enabled: false } }),
   });
-  const onlyDemo = fixture.runtime.index.query('门诊收费', { spaceIds: ['demo'] });
-  assert.ok(onlyDemo.hits.every((h) => h.spaceId === 'demo'));
-  const all = fixture.runtime.index.query('门诊收费');
-  assert.ok(!all.hits.some((h) => h.spaceId === 'other'), 'space with search disabled must not be indexed');
+  assert.equal(fixture.runtime.index.query('门诊收费').total, 0);
   await fixture.close();
 });

@@ -14,7 +14,7 @@ npm run setup            # backend + frontend 依赖
 npm run build            # tsc → backend/dist，vite → frontend/dist
 npm run dev:backend      # node --experimental-strip-types --watch
 npm run dev:frontend     # vite dev（/api 代理到 8080）
-npm test                 # node:test，79 项
+npm test                 # node:test，80 项
 node scripts/e2e.mjs     # 需要 google-chrome
 ```
 

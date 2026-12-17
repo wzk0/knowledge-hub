@@ -214,7 +214,7 @@ export interface ImportReport {
   errors: string[];
 }
 
-const REQUIRED_FIELDS: (keyof Favorite)[] = ['quote', 'spaceId', 'docPath', 'docTitle'];
+const REQUIRED_FIELDS: (keyof Favorite)[] = ['quote', 'docPath', 'docTitle'];
 
 function sanitizeFavorite(raw: unknown): Favorite | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -223,7 +223,7 @@ function sanitizeFavorite(raw: unknown): Favorite | null {
     if (typeof value[field] !== 'string' || String(value[field]).trim() === '') return null;
   }
   const quote = normalize(String(value.quote)).slice(0, 8000);
-  const spaceId = String(value.spaceId).slice(0, 64);
+  const spaceId = typeof value.spaceId === 'string' && value.spaceId ? value.spaceId.slice(0, 64) : 'main';
   const docPath = String(value.docPath).slice(0, 1024);
   const docTitle = String(value.docTitle).slice(0, 300);
   const paragraphId = typeof value.paragraphId === 'string' ? value.paragraphId.slice(0, 128) : null;

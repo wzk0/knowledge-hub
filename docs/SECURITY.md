@@ -7,7 +7,7 @@
 | 边界 | 规则 |
 |---|---|
 | 浏览器 → 后端 | 只读业务 API；无配置/凭据/文件/命令接口；默认仅同源 |
-| 后端 → Markdown | 只能读配置的 `spaces[].root` 内文件；路径规范化 + realpath 双重校验 |
+| 后端 → Markdown | 只能读配置的 `space.root` 内文件；路径规范化 + realpath 双重校验 |
 | 后端 → Git | 只读远端；Token 经 env + `GIT_ASKPASS` 注入；远端协议白名单 |
 | 后端 → Agent | 参数数组、无 shell、独立工作目录、超时杀进程组、默认 `--no-tools` |
 | 浏览器收藏 | IndexedDB；无上传端点；不参与备份 |
@@ -36,7 +36,7 @@
 
 | 凭据 | 存放 | 使用 | 不出现于 |
 |---|---|---|---|
-| Git Token | 服务器环境变量（`spaces[].git.auth.token_env`） | 写进 0700 的 askpass 脚本，git 通过 `GIT_ASKPASS` 读取 | 命令行参数、URL、`.git/config`、日志、API |
+| Git Token | 服务器环境变量（`space.git.auth.token_env`） | 写进 0700 的 askpass 脚本，git 通过 `GIT_ASKPASS` 读取 | 命令行参数、URL、`.git/config`、日志、API |
 | SSH 私钥 | 服务器文件（600） | `GIT_SSH_COMMAND -i`，`IdentitiesOnly` + `accept-new` | 日志、API |
 | Agent API Key | 环境变量（`agent.pi.api_key_env`） | 仅注入子进程 env | argv、日志、API |
 | 配置里的路径/拓扑 | 服务器文件 | 仅后端使用 | `/site`、`/status` |
@@ -87,7 +87,7 @@ node backend/dist/cli.js env:check         # 敏感变量是否齐全
 grep -rn "token\|api_key" frontend/src     # 前端不应出现凭据字样
 curl -s localhost:8080/api/v1/site | grep -i "token\|secret"   # 应为空
 curl -s localhost:8080/api/v1/config       # 应为 404
-curl -s "localhost:8080/api/v1/spaces/demo/docs/..%2f..%2fetc%2fpasswd"  # 应为 400/404
+curl -s "localhost:8080/api/v1/docs/..%2f..%2fetc%2fpasswd"  # 应为 400/404
 npm test                                   # 含安全断言
 node scripts/e2e.mjs                       # 浏览器端到端
 ```
