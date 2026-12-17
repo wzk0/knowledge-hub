@@ -1,0 +1,485 @@
+# =============================================================================
+# Knowledge Hub — 配置模板
+# =============================================================================
+# 复制为 config/config.yaml 后修改： cp config/config.example.yaml config/config.yaml
+#
+# 约定
+#   - 所有相对路径相对于【进程工作目录】（通常是项目根目录，可用 KH_ROOT 覆盖）。
+#   - 带引号的时长单位： 500ms / 30s / 15m / 6h / 1d；大小单位： 10KB / 2MB / 1GB。
+#   - 敏感值（Git Token、模型 API Key）绝对不要写在这里，只写环境变量名。
+#   - 修改本文件后：热加载项立即生效；标 [重启] 的需要重启服务；标 [重建索引]
+#     的需要 `npm run index:rebuild`（或等待调度器）。
+#   - 环境变量优先级最高（见文末「环境变量覆盖」）。
+# =============================================================================
+
+version: 1
+
+# -----------------------------------------------------------------------------
+# 站点
+# -----------------------------------------------------------------------------
+app:
+  name: "Knowledge Hub"
+  title: "Knowledge Hub"           # 浏览器标题 / 页面主标题
+  subtitle: "自托管 Markdown 知识库"
+  description: "以 Markdown 为唯一内容来源的知识库系统"
+  language: "zh-CN"
+  timezone: "Asia/Shanghai"        # [重启]
+  base_url: "http://localhost:8080"   # 对外访问地址，用于 sitemap/绝对链接
+  base_path: "/"                   # 反向代理子路径，例如 "/kb/" [重启]
+  environment: "production"        # production | development
+  version_display: true
+  welcome: "把零散的经验，沉淀成可以检索的知识。"
+  intro: "支持多知识空间、全文检索、任意选中文字收藏，可选 Git 同步与 Agent 智能问答。"
+
+  theme:
+    default: "system"              # system | light | dark
+    allow_switch: true
+
+  branding:
+    logo: ""                       # 例如 "/assets/logo.svg"
+    favicon: ""
+
+  footer:
+    enabled: true
+    text: "Markdown-first knowledge base"
+    copyright: ""
+
+  status:                          # 允许前端展示哪些只读运行状态
+    show: true
+    show_version: true
+    show_agent: true
+    show_git_sync: true
+
+  home:
+    show_spaces: true
+    show_recent: true
+    recent_limit: 8
+    show_statistics: true
+    show_welcome: true
+
+# -----------------------------------------------------------------------------
+# HTTP 服务
+# -----------------------------------------------------------------------------
+server:
+  host: "127.0.0.1"                # 容器内通常用 0.0.0.0 [重启]
+  port: 8080                       # [重启]
+  api_prefix: "/api/v1"
+  request_timeout: "30s"
+  max_request_size: "2MB"
+  trust_proxy: false               # 在 Nginx/Caddy 后面且需要真实 IP 时置 true
+  compression: true
+  static_cache: "1h"               # 前端静态资源缓存时间
+  graceful_shutdown_timeout: "10s"
+
+# -----------------------------------------------------------------------------
+# 存储目录（建议用 volume 独立挂载）
+# -----------------------------------------------------------------------------
+storage:
+  data_dir: "./data"               # 其余目录默认都在它下面
+  index_dir: ""                    # 空 = data/index
+  cache_dir: ""                    # 空 = data/cache
+  log_dir: ""                      # 空 = data/logs
+  temp_dir: ""                     # 空 = data/tmp
+  backup_dir: ""                   # 空 = data/backups
+  knowledge_dir: "./knowledge"     # 非 Git 空间内容根目录的默认父目录
+
+# -----------------------------------------------------------------------------
+# 知识空间
+#   每个空间 = 一个独立内容根 + 独立索引范围 + 可选独立 Git 仓库
+# -----------------------------------------------------------------------------
+spaces:
+  - id: "ghis"
+    name: "GHIS 医疗信息化"
+    description: "HIS / LIS / RIS / 接口排障等实施知识"
+    icon: ""
+    root: "./knowledge/ghis"       # 未启用 Git 时直接读这里
+    enabled: true
+    order: 10
+    default_document: "README.md"
+    default_category: ""
+    exclude:
+      dirs: [".git", ".venv", "venv", "node_modules", "__pycache__", ".obsidian", ".trash", ".idea", ".vscode"]
+      files: [".DS_Store", "Thumbs.db"]
+    include_extensions: [".md", ".markdown"]
+    hidden_files: "skip"           # skip | include
+    frontmatter:
+      enabled: true
+      strict: false                # true = front matter 解析失败时该文档不进索引
+    sort: "alpha"                  # alpha | mtime | frontmatter
+    max_document_size: "1MB"
+    attachments:
+      dir: ""                      # 空 = 空间根目录
+      images_dir: ""               # 空 = 空间根目录
+      url_prefix: ""               # 空 = /api/v1/spaces/ghis/attachments
+    search:
+      enabled: true
+    agent:
+      allowed: true                # 是否允许 Agent 检索该空间
+    git:
+      enabled: false               # 改为 true 后由服务器定时 Fetch
+      remote: ""                   # 例如 git@github.com:you/ghis-knowledge.git
+      branch: "main"
+      local_dir: ""                # 空 = data/git/ghis.git
+      auth:
+        type: "none"               # none | token | ssh
+        token_env: ""              # 例如 "GHIS_GIT_TOKEN"（只写变量名）
+        username: ""               # Token 认证时的用户名，默认 x-access-token
+        ssh_key_path: ""           # ssh 私钥路径，仅服务器可读
+        known_hosts_path: ""
+      fetch:
+        enabled: true
+        interval: "24h"            # 1h / 6h / 12h / 24h 或任意时长
+        jitter: "5m"               # 随机抖动，避免整点同时打仓库
+      allow_submodules: false
+      lfs: false
+
+  - id: "linux"
+    name: "Linux 技术知识"
+    description: "Fedora / GNOME / Kernel / Android 等系统经验"
+    root: "./knowledge/linux"
+    enabled: true
+    order: 20
+    default_document: "README.md"
+    search:
+      enabled: true
+    agent:
+      allowed: true
+    git:
+      enabled: false
+
+  - id: "programming"
+    name: "编程与项目开发"
+    description: "语言、框架与项目记录"
+    root: "./knowledge/programming"
+    enabled: true
+    order: 30
+    default_document: "README.md"
+    search:
+      enabled: true
+    agent:
+      allowed: true
+    git:
+      enabled: false
+
+# -----------------------------------------------------------------------------
+# Markdown 渲染
+# -----------------------------------------------------------------------------
+markdown:
+  gfm: true
+  math:
+    enabled: true                  # KaTeX，服务端渲染
+  mermaid:
+    enabled: true                  # 客户端按需加载渲染
+  highlight:
+    enabled: true
+    theme: "github-dark-dimmed"
+    line_numbers: false
+  allow_html: false                # 默认禁止原始 HTML（安全默认值）
+  sanitize_html: true              # allow_html=true 时仍然过白名单
+  linkify: true
+  breaks: false
+  typographer: false
+  toc:
+    enabled: true
+    min_depth: 2
+    max_depth: 4
+  anchors:
+    style: "github"                # github | hash
+    prefix: ""
+    duplicate_suffix: true
+  links:
+    external_new_tab: true
+    external_rel: "noopener noreferrer nofollow"
+    resolve_relative: true
+  images:
+    resolve_relative: true
+    allowed_protocols: ["http", "https"]
+  frontmatter:
+    enabled: true
+    render: false
+  max_document_size: "1MB"
+
+# -----------------------------------------------------------------------------
+# 全文搜索（本地索引，不依赖 Agent）
+# -----------------------------------------------------------------------------
+search:
+  enabled: true
+  default_mode: "fulltext"
+  result_limit: 30
+  snippet_length: 180
+  context_length: 40
+  highlight: true
+  min_query_length: 1
+  weights:
+    title: 5
+    headings: 3
+    body: 1
+    tags: 4
+    category: 2
+  bm25:
+    k1: 1.2
+    b: 0.75
+  chinese:
+    mode: "bigram"                 # bigram（推荐）| unigram
+    stopwords: []
+  fuzzy:
+    enabled: false
+    max_distance: 1
+    min_length: 4
+  prefix:
+    enabled: true                  # 英文/数字前缀匹配
+    min_length: 2
+  cache:
+    enabled: true
+    ttl: "5m"
+    max_entries: 200
+  index:
+    incremental: true
+    rebuild_on_start: false        # true = 忽略快照强制重建 [重建索引]
+    watch: true                    # 监听文件变化增量更新
+    debounce: "2s"
+    snapshot: true                 # 保存索引快照，重启免全量扫描
+  exclude:
+    dirs: []
+    files: []
+  sort: "relevance"                # relevance | updated | title
+
+# -----------------------------------------------------------------------------
+# Agent（可选；关闭时不影响任何阅读与搜索）
+# -----------------------------------------------------------------------------
+agent:
+  enabled: false                   # 改 true 前先确认 `pi` 可执行且已配置模型
+  provider: "pi"                   # pi | none
+  default_timeout: "120s"
+  max_output_length: 12000
+  max_concurrency: 2
+  queue_size: 4
+  rate_limit:
+    window: "1m"
+    max: 6
+  cache:
+    enabled: true
+    ttl: "10m"
+    max_entries: 50
+  retry:
+    max: 1
+    backoff: "2s"
+  pi:
+    executable: "pi"               # 或绝对路径 /usr/local/bin/pi
+    working_directory: ""          # 空 = data/tmp/agent
+    args: []                       # 追加到命令行前的参数
+    env: {}                        # 额外环境变量（不要写密钥，用 api_key_env）
+    model: ""                      # 例如 "ali/deepseek-v4.1-flash-1017"，空 = pi 默认
+    provider_name: ""              # 例如 "ali"
+    api_key_env: ""                # 例如 "AGENT_API_KEY"
+    tools: []                      # 空 = 默认 read,grep（只看知识目录）
+    timeout: "120s"
+    max_output_length: 12000
+    no_session: true
+    no_context_files: true
+    extra_args: []
+    sandbox:
+      enabled: false               # true = 通过 bwrap 进一步隔离（容器内通常不需要）
+      command: "bwrap"
+      args: []
+  knowledge:
+    allowed_spaces: []             # 空 = 使用各空间 agent.allowed
+    cross_space: false
+    include_images: false
+    max_documents: 30
+    max_context_chars: 24000
+    max_file_bytes: "512KB"
+  prompt:
+    system_file: "./config/prompts/knowledge-assistant.md"
+    extra_instructions: ""
+  features:
+    smart_search: true
+    qa: true
+    cross_document: true
+
+# -----------------------------------------------------------------------------
+# Git 同步（默认只 Fetch，绝不 Push）
+# -----------------------------------------------------------------------------
+git:
+  enabled: true
+  executable: "git"
+  fetch_timeout: "5m"
+  network_retries: 2
+  retry_backoff: "30s"
+  concurrency: 2
+  allowed_remote_schemes: ["https", "ssh", "git", "file"]
+  update_index_after_fetch: true
+  keep_exports: 2                  # 保留的历史导出目录数量
+  log_path: ""                     # 空 = data/logs/git-sync.log
+
+# -----------------------------------------------------------------------------
+# 调度器（服务器端，与浏览器无关）
+# -----------------------------------------------------------------------------
+scheduler:
+  enabled: true
+  timezone: "Asia/Shanghai"
+  max_concurrency: 2
+  first_run_delay: "30s"           # 启动后首次执行延迟
+  job_timeout: "10m"
+  retry:
+    max: 2
+    backoff: "1m"
+  history_size: 50
+  git_fetch:
+    enabled: true
+  index_check:
+    enabled: true
+    interval: "1h"
+
+# -----------------------------------------------------------------------------
+# API
+# -----------------------------------------------------------------------------
+api:
+  cors_origins: []                 # 留空 = 仅同源访问
+  rate_limit:
+    enabled: true
+    window: "1m"
+    max: 120
+    agent_max: 10
+  health_enabled: true
+  status_enabled: true
+  tags_enabled: true
+  max_results: 30
+  access_log: true
+
+# -----------------------------------------------------------------------------
+# 安全
+# -----------------------------------------------------------------------------
+security:
+  headers:
+    csp: "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    hsts: false                    # 仅在完整 HTTPS 部署后开启
+    frame_options: "DENY"
+    referrer_policy: "strict-origin-when-cross-origin"
+    nosniff: true
+    permissions_policy: "camera=(), microphone=(), geolocation=()"
+  paths:
+    restrict_to_knowledge_roots: true
+    reject_symlinks_outside_root: true
+    follow_symlinks: false
+    allowed_attachment_extensions:
+      [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".bmp",
+       ".pdf", ".txt", ".zip", ".json", ".csv", ".xlsx", ".docx", ".pptx",
+       ".mp4", ".webm", ".mp3", ".wav", ".woff", ".woff2"]
+  redact_patterns: ["token", "authorization", "api[_-]?key", "secret", "password", "passwd", "credential"]
+  allow_svg: true
+  max_url_length: 2048
+
+# -----------------------------------------------------------------------------
+# 日志
+# -----------------------------------------------------------------------------
+logging:
+  level: "info"                    # debug | info | warn | error
+  console: true
+  file: true
+  dir: ""                          # 空 = data/logs
+  file_name: "knowledge-hub.log"
+  max_size: "20MB"
+  backup_count: 5
+  format: "text"                   # text | json
+  redact_secrets: true
+  access_log: true
+  search_log: false
+  agent_log: true
+  git_log: true
+
+# -----------------------------------------------------------------------------
+# 缓存
+# -----------------------------------------------------------------------------
+cache:
+  enabled: true
+  documents:
+    enabled: true
+    ttl: "10m"
+    max_entries: 500
+  tree:
+    enabled: true
+    ttl: "30s"
+  agent:
+    enabled: true
+
+# -----------------------------------------------------------------------------
+# 性能
+# -----------------------------------------------------------------------------
+performance:
+  max_concurrent_requests: 64
+  index_build_concurrency: 4
+  pagination_size: 20
+  static_cache_seconds: 86400
+  max_document_read_size: "5MB"
+  lazy_load_documents: true
+
+# -----------------------------------------------------------------------------
+# 备份（只备份服务器端内容，浏览器收藏不参与）
+# -----------------------------------------------------------------------------
+backup:
+  enabled: false
+  interval: "24h"
+  keep: 7
+  include_index: false
+
+# -----------------------------------------------------------------------------
+# 运行时
+# -----------------------------------------------------------------------------
+runtime:
+  graceful_shutdown: "10s"
+  health_check_interval: "30s"
+  startup_checks:
+    config: true
+    index: true
+    git: false
+  update_check: false
+
+# -----------------------------------------------------------------------------
+# 前端展示（只影响外观，前端无权修改）
+# -----------------------------------------------------------------------------
+ui:
+  show_search: true
+  show_favorites: true
+  show_toc: true
+  toc_depth: 3
+  show_breadcrumbs: true
+  show_prev_next: true
+  show_related: true
+  related_limit: 4
+  show_updated_at: true
+  show_source: true
+  show_tags: true
+  show_recent_documents: true
+  show_statistics: true
+  smooth_scroll: true
+  animations: true
+  nav_default_expanded: true
+  strip_order_prefix: true         # 侧边栏隐藏 01- 这类排序前缀（路径不变）
+  mobile_nav: "drawer"             # drawer | bottom
+  content_width: "820px"
+  font_family: "system"
+  font_size: "16px"
+  line_height: 1.75
+  code_font: "mono"
+  code_theme: "github-dark-dimmed"
+  code_wrap: false
+  search_shortcut: "mod+k"
+
+# =============================================================================
+# 环境变量覆盖（优先级：环境变量 > 配置文件 > 默认值）
+# =============================================================================
+# 服务：
+#   KH_CONFIG           配置文件路径
+#   KH_ROOT             相对路径解析根目录
+#   KH_HOST / KH_PORT   监听地址与端口
+#   KH_BASE_URL / KH_BASE_PATH / KH_LANGUAGE / KH_TIMEZONE / KH_ENVIRONMENT
+#   KH_LOG_LEVEL        日志级别
+#   KH_DATA_DIR / KH_KNOWLEDGE_DIR
+#   KH_CORS_ORIGINS     逗号分隔
+#   KH_AGENT_ENABLED / KH_AGENT_PROVIDER / KH_AGENT_EXECUTABLE / KH_AGENT_MODEL
+#   KH_SCHEDULER_ENABLED / KH_GIT_ENABLED
+# 敏感值（只在服务器环境中设置，不会返回给前端）：
+#   GHIS_GIT_TOKEN      对应 spaces[].git.auth.token_env
+#   AGENT_API_KEY       对应 agent.pi.api_key_env
+#   （SSH 私钥不放进环境变量，用文件权限 600 保护）

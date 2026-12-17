@@ -1,0 +1,23 @@
+{
+  "name": "knowledge-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Markdown-first, self-hosted knowledge base with full-text search, local favorites and an optional server-side agent",
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "setup": "npm --prefix backend install && npm --prefix frontend install",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "start": "node backend/dist/index.js",
+    "test": "npm --prefix backend test",
+    "test:e2e": "node scripts/e2e.mjs",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "config:check": "node backend/dist/cli.js config:check",
+    "index:rebuild": "node backend/dist/cli.js index:rebuild",
+    "git:fetch": "node backend/dist/cli.js git:fetch",
+    "search": "node backend/dist/cli.js search",
+    "backup:now": "node backend/dist/cli.js backup:now",
+    "docs:config": "node backend/dist/cli.js gen:docs"
+  }
+}

@@ -1,0 +1,28 @@
+# 运行时与本地文件
+node_modules/
+dist/
+frontend/dist/
+backend/dist/
+scratch/
+*.log
+*.pid
+
+# 用户配置与密钥（模板保留）
+config/config.yaml
+config/config.local.yaml
+config/config.*.yaml
+!config/config.example.yaml
+.env
+.env.*
+*.keystore
+*.pem
+*.key
+
+# 运行时数据（含索引、日志、Git 镜像导出）
+data/
+data-*/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.swp
