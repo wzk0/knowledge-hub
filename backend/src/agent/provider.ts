@@ -158,6 +158,14 @@ export class PiAgentProvider implements AgentProvider {
       NO_COLOR: '1',
     };
     delete env.KH_CONFIG;
+    delete env.KH_CONFIG_PATH;
+    // Do not hand server credentials (git tokens, unrelated API keys) to the
+    // model subprocess. Values explicitly configured in agent.pi.env are kept.
+    for (const key of Object.keys(env)) {
+      if (/(token|secret|password|passwd|credential|api[_-]?key)/i.test(key) && !Object.prototype.hasOwnProperty.call(pi.env, key)) {
+        delete env[key];
+      }
+    }
     const apiKey = pi.api_key_env ? resolveSecret(pi.api_key_env) : undefined;
     if (apiKey && pi.provider_name) {
       // pi resolves keys from provider-specific env vars; document the naming

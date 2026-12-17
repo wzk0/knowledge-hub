@@ -36,7 +36,7 @@ node scripts/e2e.mjs http://127.0.0.1:8080        # 浏览器端到端（需 goo
 
 ## 当前结果
 
-- 后端：**79 项通过，0 项失败**（约 3.6 秒）。
+- 后端：**80 项通过，0 项失败**（约 3.6 秒）。
 - 浏览器 E2E：**18 项通过**（Chrome 142 headless）。
 - 真实知识库冒烟：`ghis_know`（57 篇、约 600KB）索引 261ms / 11k 词项，`报告无法回传`、`皮试`、`出院带药`、单字 `费` 均能在 5ms 内返回并给出段落锚点。
 
@@ -48,3 +48,4 @@ node scripts/e2e.mjs http://127.0.0.1:8080        # 浏览器端到端（需 goo
 | 触摸设备收藏 | 使用 `pointerup` 事件，桌面 Chrome 已验证；真机 iOS/Android 未自动化 |
 | 超大规模知识库 | 只测过 57 篇/600KB；索引内存占用随语料线性增长（未做分片） |
 | 浏览器矩阵 | 只在 Chrome 验证；Safari 的 IndexedDB 配额与 `CSS.escape` 行为依赖标准实现 |
+| Docker 镜像构建 | 本机 Docker Hub 不可达（registry 连接超时），未能实际 `podman build`；已用等价的容器目录布局（`backend/dist` + `frontend/dist` + 挂载式 `config/`、`knowledge/`、`data/`）启动验证 |

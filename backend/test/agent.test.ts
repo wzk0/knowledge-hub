@@ -114,6 +114,38 @@ test('agent timeout degrades to plain search results', async () => {
   await fixture.close();
 });
 
+test('server secrets are stripped from the agent environment', async () => {
+  const dir = tempDir('kh-pi-env-');
+  const exe = path.join(dir, 'pi');
+  const dump = path.join(dir, 'env.txt');
+  const event = JSON.stringify({ type: 'turn_end', message: { role: 'assistant', content: [{ type: 'text', text: '结论：无。[来源: demo/README.md]' }], stopReason: 'stop' } });
+  await fsp.writeFile(
+    exe,
+    `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "1.10.0-fake"; exit 0; fi
+printenv KH_TEST_SECRET_TOKEN > "${dump}"
+printf '%s' "$FAKE_PI_ANSWER"
+`,
+    { mode: 0o755 },
+  );
+  chmodSync(exe, 0o755);
+  process.env.KH_TEST_SECRET_TOKEN = 'do-not-leak';
+  try {
+    const fixture = await createFixture({
+      config: agentConfig(exe, { FAKE_PI_ANSWER: event }, {
+        pi: { executable: exe, timeout: '20s', env: { FAKE_PI_ANSWER: event } },
+      }),
+    });
+    const result = await fixture.runtime.agent.ask({ question: '收费' });
+    assert.equal(result.status, 'ok', result.message ?? '');
+    const leaked = await fsp.readFile(dump, 'utf8');
+    assert.equal(leaked.trim(), '', 'secret env var must not reach the agent process');
+    await fixture.close();
+  } finally {
+    delete process.env.KH_TEST_SECRET_TOKEN;
+  }
+});
+
 test('agent unavailable is reported, search keeps working', async () => {
   const fixture = await createFixture({
     config: agentConfig('/nonexistent/pi-binary', {}),
