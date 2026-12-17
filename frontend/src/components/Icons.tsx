@@ -1,0 +1,162 @@
+/** Inline SVG icons (no icon dependency, 1.6px stroke, 20px box). */
+import type { SVGProps } from 'react';
+
+const base = (props: SVGProps<SVGSVGElement>) => ({
+  width: 20,
+  height: 20,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.7,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+  ...props,
+});
+
+export const SearchIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.2-3.2" />
+  </svg>
+);
+
+export const BookmarkIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" />
+  </svg>
+);
+
+export const BookmarkFilled = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)} fill="currentColor" stroke="none">
+    <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" />
+  </svg>
+);
+
+export const SunIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" />
+  </svg>
+);
+
+export const MoonIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M21 13.2A8.4 8.4 0 1 1 10.8 3a7 7 0 0 0 10.2 10.2Z" />
+  </svg>
+);
+
+export const SystemIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <rect x="3" y="4" width="18" height="12" rx="2" />
+    <path d="M8 20h8m-4-4v4" />
+  </svg>
+);
+
+export const MenuIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </svg>
+);
+
+export const CloseIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);
+
+export const CopyIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M15 5.5A1.5 1.5 0 0 0 13.5 4H5.5A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15" />
+  </svg>
+);
+
+export const CheckIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="m4 12.5 5 5L20 6.5" />
+  </svg>
+);
+
+export const ChevronRight = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="m9 5 7 7-7 7" />
+  </svg>
+);
+
+export const ChevronDown = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="m5 9 7 7 7-7" />
+  </svg>
+);
+
+export const ArrowLeft = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M19 12H5m6-7-7 7 7 7" />
+  </svg>
+);
+
+export const ArrowRight = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M5 12h14m-6-7 7 7-7 7" />
+  </svg>
+);
+
+export const TrashIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M4 7h16M9 7V5h6v2m-8 0 1 13h8l1-13" />
+  </svg>
+);
+
+export const DownloadIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M12 3v12m-5-5 5 5 5-5M4 21h16" />
+  </svg>
+);
+
+export const UploadIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M12 16V4m-5 5 5-5 5 5M4 21h16" />
+  </svg>
+);
+
+export const SparklesIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M12 3.5 13.7 9l5.5 1.7-5.5 1.7L12 18l-1.7-5.6L4.8 10.7 10.3 9 12 3.5Z" />
+    <path d="M18.5 15.5 19.2 18l2.3.8-2.3.8-.7 2.4-.7-2.4-2.3-.8 2.3-.8.7-2.5Z" />
+  </svg>
+);
+
+export const AlertIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M12 4 2.8 20h18.4L12 4Z" />
+    <path d="M12 10v4m0 3h.01" />
+  </svg>
+);
+
+export const BookIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z" />
+    <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5" />
+  </svg>
+);
+
+export const ExternalIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M14 4h6v6M20 4l-9 9" />
+    <path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+  </svg>
+);
+
+export const ListIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
+  </svg>
+);
+
+export const ClockIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </svg>
+);
