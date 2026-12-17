@@ -53,6 +53,11 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
             <a
               href={`#${encodeURIComponent(entry.id)}`}
               className={active === entry.id ? 'active' : undefined}
+              onMouseDown={(event) => {
+                // Do not move focus into the scrollable TOC: focus would make the
+                // browser scroll this panel to the link, on top of our article scroll.
+                event.preventDefault();
+              }}
               onClick={(event) => {
                 event.preventDefault();
                 const el = document.getElementById(entry.id);
@@ -61,6 +66,7 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
                 window.scrollTo({ top, behavior: smoothScroll ? 'smooth' : 'auto' });
                 window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${encodeURIComponent(entry.id)}`);
                 setActive(entry.id);
+                (event.currentTarget as HTMLElement).blur();
               }}
             >
               {entry.text}

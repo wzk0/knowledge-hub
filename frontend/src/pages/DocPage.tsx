@@ -8,32 +8,50 @@ import SelectionPopover from '../components/SelectionPopover';
 import { applyPendingJump, enhanceArticle, navigateFromHref } from '../lib/docEnhance';
 import { ArrowLeft, ArrowRight, AlertIcon, ClockIcon } from '../components/Icons';
 import { recordVisit } from '../lib/recent';
+import { getCachedDoc, putCachedDoc } from '../lib/docCache';
 import { relativeDate } from './Home';
 
 export default function DocPage({ path }: { path: string }) {
   const site = useSite();
   const { toast } = useApp();
-  const [data, setData] = useState<DocResponse | null>(null);
+  const [data, setData] = useState<DocResponse | null>(() => getCachedDoc(path) ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(() => !getCachedDoc(path));
+  const loadedPath = useRef<string | null>(getCachedDoc(path) ? path : null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
     setError(null);
+    const cached = getCachedDoc(path);
+    if (cached) {
+      // Known document: render it immediately, no skeleton flash.
+      setData(cached);
+      setPending(false);
+      loadedPath.current = path;
+      window.scrollTo({ top: 0 });
+      return () => {
+        alive = false;
+      };
+    }
+    // Keep the previous article visible while the next one loads; show a thin
+    // progress line instead of replacing the page with a skeleton.
+    setPending(true);
     void api
       .doc(path)
       .then((doc) => {
         if (!alive) return;
+        putCachedDoc(path, doc);
         setData(doc);
-        setLoading(false);
+        setPending(false);
+        loadedPath.current = path;
+        window.scrollTo({ top: 0 });
       })
       .catch((err) => {
         if (!alive) return;
         setError(err instanceof ApiError ? err.message : '文档加载失败');
         setData(null);
-        setLoading(false);
+        setPending(false);
       });
     return () => {
       alive = false;
@@ -82,15 +100,11 @@ export default function DocPage({ path }: { path: string }) {
     recordVisit({ spaceId: 'main', spaceName: site.space.name, path: data.doc.path, title: data.doc.title });
   }, [data, site.app.title, site.space.name]);
 
-  useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [path]);
-
   const breadcrumbClick = useCallback((target: string) => {
     navigate(target);
   }, []);
 
-  if (loading) {
+  if (!data && !error) {
     return (
       <div className="doc-layout">
         <article className="doc-card">
@@ -130,9 +144,12 @@ export default function DocPage({ path }: { path: string }) {
   });
   const showToc = site.ui.showToc && doc.toc.length > 1;
 
+  const stale = loadedPath.current !== path;
+
   return (
     <div className={`doc-layout${showToc ? ' with-toc' : ''}`}>
-      <article className="doc-card">
+      {pending && <div className="doc-progress" role="progressbar" aria-label="正在加载文档" />}
+      <article className={`doc-card${stale ? ' doc-card--stale' : ''}`}>
         {site.ui.showBreadcrumbs && crumbs.length > 1 && (
           <nav className="breadcrumbs" aria-label="位置">
             {crumbs.map((crumb, index) => {

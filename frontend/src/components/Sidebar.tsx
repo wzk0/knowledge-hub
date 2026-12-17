@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { navigate } from '../lib/router';
 import type { TreeNode } from '../lib/types';
 import { ChevronDown, ChevronRight } from './Icons';
+import { prefetchDoc } from '../lib/docCache';
 
 interface SidebarProps {
   tree: TreeNode[];
@@ -145,6 +146,8 @@ function Node(props: {
           type="button"
           className={`side-row side-row--leaf${selected ? ' current' : ''}`}
           style={{ paddingLeft: `${8 + indent}px` }}
+          onMouseEnter={() => prefetchDoc(only.path)}
+          onFocus={() => prefetchDoc(only.path)}
           onClick={() => onOpen(only.path)}
         >
           <span className="side-row-label">{node.title || only.title}</span>
@@ -160,6 +163,8 @@ function Node(props: {
         type="button"
         className={`side-row side-row--leaf${selected ? ' current' : ''}`}
         style={{ paddingLeft: `${8 + indent}px` }}
+        onMouseEnter={() => prefetchDoc(node.path)}
+        onFocus={() => prefetchDoc(node.path)}
         onClick={() => onOpen(node.path)}
         aria-current={selected ? 'page' : undefined}
       >

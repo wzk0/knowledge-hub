@@ -3222,3 +3222,34 @@ body.mermaid-lock {
 .answer-text .answer-section {
   margin: 10px 0 4px;
 }
+
+/* document navigation: keep the previous article while the next loads */
+.doc-card--stale {
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+.doc-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 130;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  animation: doc-progress 0.9s ease-in-out infinite;
+}
+
+@keyframes doc-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* let the article own the smooth scroll instead of anchoring inside the TOC */
+.toc {
+  overflow-anchor: none;
+}

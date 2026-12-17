@@ -35,6 +35,7 @@ KH_E2E_ASK=1 node scripts/e2e.mjs                 # 额外跑一次真实 Agent 
 - `/api/v1/favorites` 返回 404（服务端无收藏接口）
 - 收藏抽屉列出条目、引文保留、导出按钮存在、点击「定位」高亮原文段落
 - `KH_E2E_ASK=1`：真实提问返回回答、行内引用、已校验出处、**Markdown 表格渲染**、事实/推断/缺失标注
+- 手工/CDP 复核：点击 TOC 时 `toc.scrollTop` 不变而正文滚动；侧栏 hover 预取后切文档不出现骨架屏
 
 ## 当前结果
 
