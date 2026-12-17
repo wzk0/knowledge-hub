@@ -58,6 +58,8 @@ export interface IndexedDoc {
   paragraphs: ParagraphEntry[];
   length: number;
   anchorOf: Record<string, string>;
+  /** True when the document contains a Mermaid mindmap fence. */
+  hasMindmap: boolean;
 }
 
 interface SpaceData {
@@ -230,6 +232,7 @@ export class SearchIndex {
       paragraphs: input.structure.paragraphs,
       length: Math.max(docLen, 1),
       anchorOf,
+      hasMindmap: detectMindmap(input.body),
     };
     data.docs[id] = doc;
     data.totalLen += doc.length;
@@ -282,6 +285,13 @@ export class SearchIndex {
     this.queryCache.clear();
     this.spaces.clear();
     for (const [key, value] of other.spaces) this.spaces.set(key, value);
+  }
+
+  /** Whether the indexed document contains a Mermaid mindmap. */
+  hasMindmap(spaceId: string, rel: string): boolean {
+    const data = this.spaces.get(spaceId);
+    const doc = data?.docs.find((d) => d && d.rel === rel);
+    return doc?.hasMindmap ?? false;
   }
 
   docRels(spaceId: string): string[] {
@@ -531,7 +541,7 @@ export class SearchIndex {
 
   toJSON(configHash: string): unknown {
     return {
-      version: 1,
+      version: 2,
       configHash,
       savedAt: Date.now(),
       spaces: [...this.spaces.values()].map((data) => ({
@@ -547,7 +557,7 @@ export class SearchIndex {
 
   static fromJSON(payload: any, config: RawConfig, logger: Logger): SearchIndex {
     const index = new SearchIndex(config, logger);
-    if (!payload || payload.version !== 1) return index;
+    if (!payload || payload.version !== 2) return index;
     for (const space of payload.spaces ?? []) {
       const data: SpaceData = {
         spaceId: space.spaceId,
@@ -562,6 +572,15 @@ export class SearchIndex {
     }
     return index;
   }
+}
+
+/** A Mermaid fence whose diagram type is `mindmap`. */
+function detectMindmap(body: string): boolean {
+  const re = /```mermaid[^\n]*\n([\s\S]*?)```/gi;
+  for (const match of body.matchAll(re)) {
+    if (/^\s*mindmap\b/i.test(match[1] ?? '')) return true;
+  }
+  return false;
 }
 
 /** Bounded Levenshtein check (used only for optional fuzzy matching). */

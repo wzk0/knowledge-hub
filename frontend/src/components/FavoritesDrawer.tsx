@@ -12,7 +12,7 @@ import {
   sortFavorites,
 } from '../lib/favorites';
 import { goToJump } from '../lib/jump';
-import { BookmarkFilled, CloseIcon, DownloadIcon, TrashIcon, UploadIcon } from './Icons';
+import { BookmarkFilled, CloseIcon, DownloadIcon, LocateIcon, TrashIcon, UploadIcon } from './Icons';
 import { relativeDate } from '../pages/Home';
 
 export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
@@ -212,10 +212,10 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
                 </span>
                 {favorite.paragraphId && <span className="muted small mono">{favorite.paragraphId}</span>}
                 <span className="spacer" />
-                <button type="button" className="linkish" onClick={() => openFavorite(favorite)}>
-                  定位
+                <button type="button" className="icon-btn" onClick={() => openFavorite(favorite)} aria-label="定位到原文" title="定位到原文">
+                  <LocateIcon />
                 </button>
-                <button type="button" className="icon-btn danger" onClick={() => void removeOne(favorite.id)} aria-label="删除收藏">
+                <button type="button" className="icon-btn danger" onClick={() => void removeOne(favorite.id)} aria-label="删除收藏" title="删除收藏">
                   <TrashIcon />
                 </button>
               </div>

@@ -167,3 +167,34 @@ export const FileIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="M14 3v4h4" />
   </svg>
 );
+
+export const FolderIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+  </svg>
+);
+
+export const FolderOpenIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3V7Z" />
+    <path d="M3 10h18l-2 8a2 2 0 0 1-2 1.6H5.6A2 2 0 0 1 3.7 18L3 10Z" />
+  </svg>
+);
+
+export const MindmapIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <circle cx="5" cy="12" r="2" />
+    <circle cx="18" cy="6" r="2" />
+    <circle cx="18" cy="12" r="2" />
+    <circle cx="18" cy="18" r="2" />
+    <path d="M7 12h4m0 0 5-6m-5 6h5m-5 0 5 6" />
+  </svg>
+);
+
+export const LocateIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <circle cx="12" cy="12" r="6.5" />
+    <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+  </svg>
+);

@@ -223,7 +223,7 @@ async function main() {
   check('export button available', download);
 
   // --- jump back to the quote ---------------------------------------------
-  await client.evaluate(`document.querySelector('.favorite-card-foot .linkish').click()`, sessionId);
+  await client.evaluate(`document.querySelector('.favorite-card-foot [aria-label="定位到原文"]')?.click()`, sessionId);
   check('favorite jump highlights the paragraph', await waitFor(`!!document.querySelector('.kh-flash')`));
 
   // --- export --------------------------------------------------------------

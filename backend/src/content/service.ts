@@ -60,6 +60,8 @@ export interface TreeNode {
   order?: number;
   children?: TreeNode[];
   childCount?: number;
+  /** Set by the API when the node (or any descendant) contains a Mermaid mindmap. */
+  hasMindmap?: boolean;
 }
 
 export interface SpaceSnapshot {

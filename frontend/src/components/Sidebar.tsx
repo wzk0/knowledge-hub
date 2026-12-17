@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { navigate } from '../lib/router';
 import type { TreeNode } from '../lib/types';
-import { ChevronDown, ChevronRight } from './Icons';
+import { ChevronDown, ChevronRight, FileIcon, FolderIcon, FolderOpenIcon, MindmapIcon } from './Icons';
 import { prefetchDoc } from '../lib/docCache';
 
 interface SidebarProps {
@@ -110,15 +110,7 @@ export default function Sidebar({ tree, currentPath, defaultExpanded, onNavigate
       <div className="side-rows">
         {tree.length === 0 && <p className="tree-empty">还没有文档</p>}
         {tree.map((node) => (
-          <Node
-            key={node.path}
-            node={node}
-            depth={0}
-            currentPath={currentPath}
-            collapsed={collapsed}
-            onToggle={toggle}
-            onOpen={open}
-          />
+          <Node key={node.path} node={node} currentPath={currentPath} collapsed={collapsed} onToggle={toggle} onOpen={open} />
         ))}
       </div>
     </section>
@@ -127,15 +119,13 @@ export default function Sidebar({ tree, currentPath, defaultExpanded, onNavigate
 
 function Node(props: {
   node: TreeNode;
-  depth: number;
   currentPath: string | null;
   collapsed: Set<string>;
   onToggle: (path: string) => void;
   onOpen: (path: string) => void;
 }) {
-  const { node, depth, currentPath, collapsed, onToggle, onOpen } = props;
+  const { node, currentPath, collapsed, onToggle, onOpen } = props;
   const selected = node.type === 'doc' && currentPath === node.path;
-  const indent = depth * 12;
 
   // A directory whose only content is README/index collapses to one document row.
   if (node.type === 'dir') {
@@ -147,11 +137,11 @@ function Node(props: {
           type="button"
           aria-current={leafSelected ? 'page' : undefined}
           className={`side-row side-row--leaf${leafSelected ? ' current' : ''}`}
-          style={{ paddingLeft: `${8 + indent}px` }}
           onMouseEnter={() => prefetchDoc(only.path)}
           onFocus={() => prefetchDoc(only.path)}
           onClick={() => onOpen(only.path)}
         >
+          <span className="side-row-icon">{node.hasMindmap ? <MindmapIcon /> : <FolderIcon />}</span>
           <span className="side-row-label">{node.title || only.title}</span>
           {typeof node.childCount === 'number' && <span className="side-row-count">{node.childCount}</span>}
         </button>
@@ -164,12 +154,12 @@ function Node(props: {
       <button
         type="button"
         className={`side-row side-row--leaf${selected ? ' current' : ''}`}
-        style={{ paddingLeft: `${8 + indent}px` }}
         onMouseEnter={() => prefetchDoc(node.path)}
         onFocus={() => prefetchDoc(node.path)}
         onClick={() => onOpen(node.path)}
         aria-current={selected ? 'page' : undefined}
       >
+        <span className="side-row-icon">{node.hasMindmap ? <MindmapIcon /> : <FileIcon />}</span>
         <span className="side-row-label">{node.title}</span>
       </button>
     );
@@ -182,18 +172,23 @@ function Node(props: {
       <button
         type="button"
         className={`side-row side-row--dir${isAncestor ? ' ancestor' : ''}`}
-        style={{ paddingLeft: `${8 + indent}px` }}
         onClick={() => onToggle(node.path)}
         aria-expanded={expanded}
       >
-        <span className="side-row-icon">{expanded ? <ChevronDown /> : <ChevronRight />}</span>
+        <span className="side-row-icon">{node.hasMindmap ? <MindmapIcon /> : expanded ? <FolderOpenIcon /> : <FolderIcon />}</span>
         <span className="side-row-label">{node.title}</span>
-        {typeof node.childCount === 'number' && <span className="side-row-count">{node.childCount}</span>}
+        <span className="side-row-trail">
+          {expanded ? <ChevronDown /> : <ChevronRight />}
+          {typeof node.childCount === 'number' && <span className="side-row-count">{node.childCount}</span>}
+        </span>
       </button>
-      {expanded &&
-        (node.children ?? []).map((child) => (
-          <Node key={child.path} node={child} depth={depth + 1} currentPath={currentPath} collapsed={collapsed} onToggle={onToggle} onOpen={onOpen} />
-        ))}
+      {expanded && (
+        <div className="side-children">
+          {(node.children ?? []).map((child) => (
+            <Node key={child.path} node={child} currentPath={currentPath} collapsed={collapsed} onToggle={onToggle} onOpen={onOpen} />
+          ))}
+        </div>
+      )}
     </>
   );
 }

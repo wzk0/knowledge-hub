@@ -125,6 +125,19 @@ export function buildApiRouter(runtime: Runtime): Router {
     '/tree',
     asyncHandler(async (_req, res) => {
       const { tree, docs, warnings } = await runtime.content.tree(spaceId);
+      // Flag documents/folders that contain a Mermaid mindmap so the sidebar can
+      // pick the right glyph (folder / file / mindmap).
+      const enrich = (node: (typeof tree)[number]): boolean => {
+        if (node.type === 'doc') {
+          node.hasMindmap = runtime.index.hasMindmap(spaceId, node.path);
+          return node.hasMindmap;
+        }
+        let any = false;
+        for (const child of node.children ?? []) any = enrich(child) || any;
+        node.hasMindmap = any;
+        return any;
+      };
+      for (const node of tree) enrich(node);
       res.json({
         space: { name: space?.name ?? '', description: space?.description ?? '', defaultDocument: space?.default_document ?? 'README.md' },
         tree,
