@@ -415,6 +415,21 @@ kbd {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
+.side-row-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--text-3);
+}
+
+.side-row-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
 .side-row-icon {
   display: inline-flex;
   align-items: center;
@@ -3307,6 +3322,6 @@ body.mermaid-lock {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-left: 18px;
+  margin-left: 15px;
   border-left: 1px solid color-mix(in srgb, var(--border-strong) 55%, transparent);
 }

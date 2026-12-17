@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { navigate } from '../lib/router';
 import type { TreeNode } from '../lib/types';
-import { ChevronDown, ChevronRight, FileIcon, FolderIcon, FolderOpenIcon, MindmapIcon } from './Icons';
+import { ChevronDown, ChevronRight, DiagramIcon, FileIcon, FolderIcon, FolderOpenIcon, MindmapIcon } from './Icons';
 import { prefetchDoc } from '../lib/docCache';
 
 interface SidebarProps {
@@ -126,6 +126,7 @@ function Node(props: {
 }) {
   const { node, currentPath, collapsed, onToggle, onOpen } = props;
   const selected = node.type === 'doc' && currentPath === node.path;
+  const docIcon = node.hasMindmap ? <MindmapIcon /> : node.hasDiagram ? <DiagramIcon /> : <FileIcon />;
 
   // A directory whose only content is README/index collapses to one document row.
   if (node.type === 'dir') {
@@ -141,7 +142,8 @@ function Node(props: {
           onFocus={() => prefetchDoc(only.path)}
           onClick={() => onOpen(only.path)}
         >
-          <span className="side-row-icon">{node.hasMindmap ? <MindmapIcon /> : <FolderIcon />}</span>
+          <span className="side-row-chevron" aria-hidden="true" />
+          <span className="side-row-icon">{<FolderIcon />}</span>
           <span className="side-row-label">{node.title || only.title}</span>
           {typeof node.childCount === 'number' && <span className="side-row-count">{node.childCount}</span>}
         </button>
@@ -159,7 +161,8 @@ function Node(props: {
         onClick={() => onOpen(node.path)}
         aria-current={selected ? 'page' : undefined}
       >
-        <span className="side-row-icon">{node.hasMindmap ? <MindmapIcon /> : <FileIcon />}</span>
+        <span className="side-row-chevron" aria-hidden="true" />
+        <span className="side-row-icon">{docIcon}</span>
         <span className="side-row-label">{node.title}</span>
       </button>
     );
@@ -175,12 +178,10 @@ function Node(props: {
         onClick={() => onToggle(node.path)}
         aria-expanded={expanded}
       >
-        <span className="side-row-icon">{node.hasMindmap ? <MindmapIcon /> : expanded ? <FolderOpenIcon /> : <FolderIcon />}</span>
+        <span className="side-row-chevron">{expanded ? <ChevronDown /> : <ChevronRight />}</span>
+        <span className="side-row-icon">{expanded ? <FolderOpenIcon /> : <FolderIcon />}</span>
         <span className="side-row-label">{node.title}</span>
-        <span className="side-row-trail">
-          {expanded ? <ChevronDown /> : <ChevronRight />}
-          {typeof node.childCount === 'number' && <span className="side-row-count">{node.childCount}</span>}
-        </span>
+        {typeof node.childCount === 'number' && <span className="side-row-count">{node.childCount}</span>}
       </button>
       {expanded && (
         <div className="side-children">

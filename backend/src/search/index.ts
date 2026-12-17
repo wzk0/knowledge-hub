@@ -58,7 +58,9 @@ export interface IndexedDoc {
   paragraphs: ParagraphEntry[];
   length: number;
   anchorOf: Record<string, string>;
-  /** True when the document contains a Mermaid mindmap fence. */
+  /** True when the document contains a Mermaid diagram fence. */
+  hasDiagram: boolean;
+  /** True when at least one of those diagrams is a mindmap. */
   hasMindmap: boolean;
 }
 
@@ -232,7 +234,7 @@ export class SearchIndex {
       paragraphs: input.structure.paragraphs,
       length: Math.max(docLen, 1),
       anchorOf,
-      hasMindmap: detectMindmap(input.body),
+      ...detectDiagrams(input.body),
     };
     data.docs[id] = doc;
     data.totalLen += doc.length;
@@ -287,11 +289,11 @@ export class SearchIndex {
     for (const [key, value] of other.spaces) this.spaces.set(key, value);
   }
 
-  /** Whether the indexed document contains a Mermaid mindmap. */
-  hasMindmap(spaceId: string, rel: string): boolean {
+  /** Mermaid flags for a document: any diagram, and specifically a mindmap. */
+  diagramFlags(spaceId: string, rel: string): { hasDiagram: boolean; hasMindmap: boolean } {
     const data = this.spaces.get(spaceId);
     const doc = data?.docs.find((d) => d && d.rel === rel);
-    return doc?.hasMindmap ?? false;
+    return { hasDiagram: doc?.hasDiagram ?? false, hasMindmap: doc?.hasMindmap ?? false };
   }
 
   docRels(spaceId: string): string[] {
@@ -541,7 +543,7 @@ export class SearchIndex {
 
   toJSON(configHash: string): unknown {
     return {
-      version: 2,
+      version: 3,
       configHash,
       savedAt: Date.now(),
       spaces: [...this.spaces.values()].map((data) => ({
@@ -557,7 +559,7 @@ export class SearchIndex {
 
   static fromJSON(payload: any, config: RawConfig, logger: Logger): SearchIndex {
     const index = new SearchIndex(config, logger);
-    if (!payload || payload.version !== 2) return index;
+    if (!payload || payload.version !== 3) return index;
     for (const space of payload.spaces ?? []) {
       const data: SpaceData = {
         spaceId: space.spaceId,
@@ -574,13 +576,18 @@ export class SearchIndex {
   }
 }
 
-/** A Mermaid fence whose diagram type is `mindmap`. */
-function detectMindmap(body: string): boolean {
+/** Classify Mermaid fences: any diagram, and whether a mindmap is among them. */
+function detectDiagrams(body: string): { hasDiagram: boolean; hasMindmap: boolean } {
   const re = /```mermaid[^\n]*\n([\s\S]*?)```/gi;
+  let hasDiagram = false;
+  let hasMindmap = false;
   for (const match of body.matchAll(re)) {
-    if (/^\s*mindmap\b/i.test(match[1] ?? '')) return true;
+    const content = match[1] ?? '';
+    if (!content.trim()) continue;
+    hasDiagram = true;
+    if (/^\s*mindmap\b/i.test(content)) hasMindmap = true;
   }
-  return false;
+  return { hasDiagram, hasMindmap };
 }
 
 /** Bounded Levenshtein check (used only for optional fuzzy matching). */

@@ -91,6 +91,7 @@ export interface TreeNode {
   order?: number;
   children?: TreeNode[];
   childCount?: number;
+  hasDiagram?: boolean;
   hasMindmap?: boolean;
 }
 

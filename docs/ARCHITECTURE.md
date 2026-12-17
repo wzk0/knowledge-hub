@@ -124,6 +124,7 @@ AgentProvider { detect(); ask() }  ← PiAgentProvider
 - 侧栏 272px（可随窗口收缩），`px-3` 内边距；头部品牌行 52px，13px 行高。
 - 导航行 / 目录行：**28px 高、6px 圆角、4px 间距、左右 8px 内边距、13px 字号**；行首固定 **20px 图标槽（16px 图标）**，行尾 3ch 数字栏右对齐。
 - 状态：导航当前项 `background: --mu-hover`（浅暖灰）+ 深色文字；目录中打开的文用 Memos 的 checked 形态——前景色加深 + 侧栏边缘 2px 黑色竖条，不再整行填充；空闲项 `--mu-text-secondary`，hover `--mu-hover/65`。
+- 目录：展开箭头在行首（VSCode 式），其后是图标；文件夹始终用文件夹/展开文件夹图标，子项按类型显示文件、Mermaid 流程图、思维导图图标；展开的子树带 1px 浅色缩进参考线。
 - 分区：分区间距 16px，标题行 28px（12px 字、次级色、右侧「…」动作），行间 2px。
 - 首页卡片对齐 Memos memo 卡片：`padding 12px 16px`、`margin-bottom 8px`、`8px` 圆角、`1px solid line/70`、**无阴影、无位移 hover**；卡片头部为头像 + 作者/分类 + 时间，正文标题 18/26 600。
 - 顶部栏只保留全局动作（搜索在侧栏导航末端，桌面隐藏顶部搜索）：提问、收藏、主题在右上角。

@@ -125,17 +125,25 @@ export function buildApiRouter(runtime: Runtime): Router {
     '/tree',
     asyncHandler(async (_req, res) => {
       const { tree, docs, warnings } = await runtime.content.tree(spaceId);
-      // Flag documents/folders that contain a Mermaid mindmap so the sidebar can
-      // pick the right glyph (folder / file / mindmap).
-      const enrich = (node: (typeof tree)[number]): boolean => {
+      // Flag documents/folders that contain Mermaid diagrams so the sidebar can
+      // pick the right glyph (folder / file / flowchart / mindmap).
+      const enrich = (node: (typeof tree)[number]): { diagram: boolean; mindmap: boolean } => {
         if (node.type === 'doc') {
-          node.hasMindmap = runtime.index.hasMindmap(spaceId, node.path);
-          return node.hasMindmap;
+          const flags = runtime.index.diagramFlags(spaceId, node.path);
+          node.hasDiagram = flags.hasDiagram;
+          node.hasMindmap = flags.hasMindmap;
+          return { diagram: flags.hasDiagram, mindmap: flags.hasMindmap };
         }
-        let any = false;
-        for (const child of node.children ?? []) any = enrich(child) || any;
-        node.hasMindmap = any;
-        return any;
+        let diagram = false;
+        let mindmap = false;
+        for (const child of node.children ?? []) {
+          const flags = enrich(child);
+          diagram = diagram || flags.diagram;
+          mindmap = mindmap || flags.mindmap;
+        }
+        node.hasDiagram = diagram;
+        node.hasMindmap = mindmap;
+        return { diagram, mindmap };
       };
       for (const node of tree) enrich(node);
       res.json({

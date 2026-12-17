@@ -198,3 +198,12 @@ export const LocateIcon = (props: SVGProps<SVGSVGElement>) => (
     <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
   </svg>
 );
+
+export const DiagramIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <rect x="3" y="4" width="7" height="5" rx="1" />
+    <rect x="14" y="15" width="7" height="5" rx="1" />
+    <path d="M6.5 9v3.5A2.5 2.5 0 0 0 9 15h5" />
+    <path d="m12.5 13 2 2-2 2" />
+  </svg>
+);
