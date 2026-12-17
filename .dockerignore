@@ -1,0 +1,17 @@
+node_modules
+**/node_modules
+backend/dist
+frontend/dist
+data
+data-*
+config/config.yaml
+config/config.*.yaml
+!config/config.example.yaml
+.env
+.env.*
+.git
+*.log
+*.tar.gz
+scripts/e2e.mjs
+backend/scratch
+backend/test

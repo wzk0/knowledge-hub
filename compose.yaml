@@ -1,0 +1,52 @@
+# Knowledge Hub — Docker Compose 部署
+#
+#   cp config/config.example.yaml config/config.yaml
+#   cp .env.example .env && editor .env        # 填 Git Token / Agent Key
+#   docker compose up -d --build
+#   docker compose logs -f knowledge-hub
+#
+# 三个卷必须独立挂载：容器升级不会覆盖你的配置、知识与数据。
+
+services:
+  knowledge-hub:
+    build: .
+    image: knowledge-hub:latest
+    container_name: knowledge-hub
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      KH_ROOT: /app
+      KH_CONFIG: /app/config/config.yaml
+      KH_HOST: 0.0.0.0
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:8080:8080"   # 建议只监听本机，由 Nginx/Caddy 反代
+    volumes:
+      - ./config:/app/config      # 配置文件与提示词（只读挂载也可，写操作由你手动做）
+      - ./knowledge:/app/knowledge # 非 Git 知识空间内容
+      - ./data:/app/data          # 索引快照、日志、缓存、Git 镜像与导出
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # 可选：把宿主机上的 pi CLI 与模型配置挂进容器以启用 Agent。
+    # 需要可写临时目录（data 卷已提供），并确保 pi 依赖的运行时在镜像内可用。
+    # volumes:
+    #   - /usr/local/bin/pi:/usr/local/bin/pi:ro
+    #   - /home/you/.pi/agent:/home/node/.pi/agent:ro

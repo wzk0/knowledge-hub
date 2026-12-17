@@ -14,6 +14,7 @@ config/config.*.yaml
 !config/config.example.yaml
 .env
 .env.*
+!.env.example
 *.keystore
 *.pem
 *.key
