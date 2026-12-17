@@ -2469,6 +2469,7 @@ body.mermaid-lock {
 .drawer-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 4px 12px 10px;
   border-bottom: 1px solid var(--border);

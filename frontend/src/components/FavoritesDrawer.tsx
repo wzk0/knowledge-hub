@@ -12,7 +12,8 @@ import {
   sortFavorites,
 } from '../lib/favorites';
 import { goToJump } from '../lib/jump';
-import { BookmarkFilled, CloseIcon, DownloadIcon, LocateIcon, TrashIcon, UploadIcon } from './Icons';
+import { BookmarkFilled, ClipboardCopyIcon, ClipboardPasteIcon, CloseIcon, DownloadIcon, LocateIcon, TrashIcon, UploadIcon } from './Icons';
+import { decodeFavoritesFromClipboard, encodeFavoritesForClipboard } from '../lib/favoritesClipboard';
 import { relativeDate } from '../pages/Home';
 
 export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
@@ -93,21 +94,48 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
     toast(`已导出 ${items.length} 条收藏`, 'success');
   };
 
+  const applyImport = async (text: string) => {
+    const report = await importFavorites(text);
+    if (report.added > 0) notifyFavoritesChanged();
+    else await refresh();
+    const parts = [`新增 ${report.added} 条`];
+    if (report.duplicates) parts.push(`跳过重复 ${report.duplicates} 条`);
+    if (report.invalid) parts.push(`忽略无效 ${report.invalid} 条`);
+    if (report.errors.length) parts.push(report.errors.join('；'));
+    toast(parts.join('，'), report.errors.length ? 'error' : 'success');
+  };
+
   const importFile = async (file: File) => {
     try {
-      const text = await file.text();
-      const report = await importFavorites(text);
-      if (report.added > 0) notifyFavoritesChanged();
-      else await refresh();
-      const parts = [`新增 ${report.added} 条`];
-      if (report.duplicates) parts.push(`跳过重复 ${report.duplicates} 条`);
-      if (report.invalid) parts.push(`忽略无效 ${report.invalid} 条`);
-      if (report.errors.length) parts.push(report.errors.join('；'));
-      toast(parts.join('，'), report.errors.length ? 'error' : 'success');
+      await applyImport(await file.text());
     } catch (err) {
       toast(`导入失败：${(err as Error).message}`, 'error');
     } finally {
       if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const copyForClipboard = async () => {
+    if (items.length === 0) {
+      toast('还没有收藏可以复制', 'info');
+      return;
+    }
+    try {
+      const { payload } = await encodeFavoritesForClipboard(items);
+      await navigator.clipboard.writeText(payload);
+      toast(`已复制 ${items.length} 条收藏（压缩编码 ${payload.length} 字符）`, 'success');
+    } catch (err) {
+      toast(`复制失败：${(err as Error).message}`, 'error');
+    }
+  };
+
+  const pasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const json = await decodeFavoritesFromClipboard(text);
+      await applyImport(json);
+    } catch (err) {
+      toast(`粘贴导入失败：${(err as Error).message}`, 'error');
     }
   };
 
@@ -146,6 +174,12 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="drawer-actions">
+          <button type="button" className="btn ghost small" onClick={() => void copyForClipboard()} disabled={items.length === 0} title="复制压缩编码到剪贴板">
+            <ClipboardCopyIcon /> 复制
+          </button>
+          <button type="button" className="btn ghost small" onClick={() => void pasteFromClipboard()} title="从剪贴板读取压缩编码并导入">
+            <ClipboardPasteIcon /> 粘贴
+          </button>
           <button type="button" className="btn ghost small" onClick={exportAll} disabled={items.length === 0}>
             <DownloadIcon /> 导出 JSON
           </button>

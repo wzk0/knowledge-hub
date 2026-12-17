@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { navigate } from '../lib/router';
 import type { TreeNode } from '../lib/types';
-import { ChevronDown, ChevronRight, DiagramIcon, FileIcon, FolderIcon, FolderOpenIcon, MindmapIcon } from './Icons';
+import { ChevronDown, ChevronRight, DiagramIcon, ExpandCollapseIcon, FileIcon, FolderIcon, FolderOpenIcon, HistoryIcon, HomeIcon, MindmapIcon } from './Icons';
 import { prefetchDoc } from '../lib/docCache';
 
 interface SidebarProps {
@@ -103,8 +103,8 @@ export default function Sidebar({ tree, currentPath, defaultExpanded, onNavigate
     <section className="side-section" aria-label="文档目录">
       <div className="side-section-head">
         <h2>目录</h2>
-        <button type="button" className="side-section-more" aria-label="全部折叠或展开" title="全部折叠 / 展开" onClick={toggleAll}>
-          …
+        <button type="button" className="side-section-more" aria-label="全部展开或收起" title="全部展开 / 收起" onClick={toggleAll}>
+          <ExpandCollapseIcon />
         </button>
       </div>
       <div className="side-rows">
@@ -126,7 +126,16 @@ function Node(props: {
 }) {
   const { node, currentPath, collapsed, onToggle, onOpen } = props;
   const selected = node.type === 'doc' && currentPath === node.path;
-  const docIcon = node.hasMindmap ? <MindmapIcon /> : node.hasDiagram ? <DiagramIcon /> : <FileIcon />;
+  const base = node.path.split('/').pop() ?? '';
+  const docIcon = /^(readme|index)\.(md|markdown)$/i.test(base)
+    ? <HomeIcon />
+    : /^changelog\./i.test(base)
+      ? <HistoryIcon />
+      : node.hasMindmap
+        ? <MindmapIcon />
+        : node.hasDiagram
+          ? <DiagramIcon />
+          : <FileIcon />;
 
   // A directory whose only content is README/index collapses to one document row.
   if (node.type === 'dir') {

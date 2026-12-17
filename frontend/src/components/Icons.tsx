@@ -207,3 +207,41 @@ export const DiagramIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="m12.5 13 2 2-2 2" />
   </svg>
 );
+
+export const HomeIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M3.5 10.5 12 3l8.5 7.5" />
+    <path d="M5.5 9.5V20h5v-5h3v5h5V9.5" />
+  </svg>
+);
+
+export const HistoryIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5" />
+    <path d="M3.5 4v4.5H8" />
+    <path d="M12 7.5V12l3 2" />
+  </svg>
+);
+
+export const ExpandCollapseIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <path d="m8 9 4-4 4 4" />
+    <path d="m8 15 4 4 4-4" />
+  </svg>
+);
+
+export const ClipboardCopyIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <rect x="7" y="4" width="12" height="16" rx="2" />
+    <path d="M11 4V3h4v1" />
+    <path d="M4 8v11a1 1 0 0 0 1 1h9" />
+  </svg>
+);
+
+export const ClipboardPasteIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base(props)}>
+    <rect x="7" y="4" width="12" height="16" rx="2" />
+    <path d="M11 4V3h4v1" />
+    <path d="M4 8h3M4 12h3M4 16h3" />
+  </svg>
+);

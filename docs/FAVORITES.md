@@ -67,3 +67,19 @@ IndexedDB：库 `knowledge-hub`，对象仓库 `favorites`（`keyPath: id`），
 - 增删后广播 `kh:favorites-changed`，页头徽标与抽屉同步刷新。
 - 清除浏览器数据（含 IndexedDB）会丢失收藏，这是设计后果；请定期导出 JSON。
 - 隐私模式下 IndexedDB 不可用时，收藏按钮会给出明确提示，阅读与搜索不受影响。
+
+
+## 6. 剪贴板传输（压缩编码）
+
+收藏抽屉提供「复制 / 粘贴」两个按钮，用于在设备之间搬运收藏，不经过服务器：
+
+```
+KHFAV1.<crc32>.<base64url(gzip(JSON 导出))>
+KHFAV0.<crc32>.<base64url(JSON 导出)>   // 浏览器没有 CompressionStream 时的回退
+```
+
+- 先把与「导出 JSON」完全相同的文档做 gzip，再 base64url；CRC32 覆盖压缩后的字节，
+  复制不完整或编码损坏会在写入前被拒绝。
+- 解码后仍然交给同一个 `importFavorites`：字段校验、版本识别、指纹去重、失败回滚规则不变。
+- 剪贴板里如果是纯 JSON（直接复制导出文件内容）也可以直接粘贴导入。
+- 需要浏览器授予剪贴板读写权限；被拒绝时会提示改用文件导入/导出。

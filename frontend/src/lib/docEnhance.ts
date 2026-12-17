@@ -192,7 +192,7 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
         securityLevel: 'strict',
         fontFamily: 'inherit',
         themeVariables: { ...themeVariables, fontSize: isMindmap ? '16px' : '14px' },
-        mindmap: { padding: 14, maxNodeWidth: 180 },
+        mindmap: { padding: 34, maxNodeWidth: 200 },
         flowchart: { htmlLabels: true, curve: 'basis' },
       });
       const id = `mermaid-${++renderSeq}`;
