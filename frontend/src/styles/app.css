@@ -2178,19 +2178,6 @@ body.mermaid-lock {
   border: 1px solid var(--code-border);
 }
 
-.cite-inline {
-  display: inline-flex;
-  align-items: center;
-  margin: 0 2px;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--tag-bg);
-  color: var(--text-2);
-  font-size: 10.5px;
-  line-height: 17px;
-  vertical-align: baseline;
-}
-
 .cite-list,
 .used-list {
   list-style: none;
@@ -3096,7 +3083,7 @@ body.mermaid-lock {
 .answer-table {
   border-collapse: collapse;
   width: 100%;
-  min-width: 560px;
+  min-width: 0;
   font-size: 12px;
   line-height: 1.55;
 }
@@ -3324,4 +3311,48 @@ body.mermaid-lock {
   gap: 2px;
   margin-left: 15px;
   border-left: 1px solid color-mix(in srgb, var(--border-strong) 55%, transparent);
+}
+
+
+/* inline citation marker: a small numbered reference, not a chip */
+.cite-ref {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  margin-left: 2px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--text-2);
+  font-size: 9.5px;
+  line-height: 1;
+  vertical-align: super;
+  font-variant-numeric: tabular-nums;
+}
+
+.cite-ref:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.cite-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border-radius: 4px;
+  background: var(--well);
+  color: var(--text-2);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  vertical-align: 1px;
+}
+
+.cite-title {
+  display: flex;
+  align-items: center;
 }

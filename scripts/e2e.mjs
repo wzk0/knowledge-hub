@@ -156,7 +156,7 @@ async function main() {
       await client.evaluate(`document.querySelector('.ask-controls .btn.primary')?.click()`, sessionId);
       check('agent answer rendered', await waitFor(`!!document.querySelector('.answer-text')`, 90000));
       const answerStats = await client.evaluate(
-        `({ chips: document.querySelectorAll('.cite-inline').length,
+        `({ chips: document.querySelectorAll('.cite-ref').length,
             cites: document.querySelectorAll('.cite-list button').length,
             tables: document.querySelectorAll('.answer-table').length,
             badges: document.querySelectorAll('.answer-badge').length })`,

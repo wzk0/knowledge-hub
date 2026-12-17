@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useApp, useSite } from '../lib/app-context';
+import { useApp } from '../lib/app-context';
 import type { Favorite } from '../lib/types';
 import {
   buildExport,
@@ -16,7 +16,6 @@ import { BookmarkFilled, CloseIcon, DownloadIcon, LocateIcon, TrashIcon, UploadI
 import { relativeDate } from '../pages/Home';
 
 export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
-  const site = useSite();
   const { toast } = useApp();
   const [items, setItems] = useState<Favorite[]>([]);
   const [query, setQuery] = useState('');
@@ -223,10 +222,6 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
-        <footer className="drawer-foot">
-          收藏仅保存在此浏览器（IndexedDB），不会上传服务器，也不参与备份。
-          {site.status?.version ? ` · 版本 v${site.status.version}` : ''}
-        </footer>
       </aside>
     </div>
   );

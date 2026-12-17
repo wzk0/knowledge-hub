@@ -233,9 +233,7 @@ export default function AskPanel({ initialQuery, onClose, onSearch }: Props) {
               ) : (
                 <p className="muted">用自然语言描述问题，系统只在授权的知识空间里检索，并给出带出处的回答。</p>
               )}
-              <p className="ask-hint muted small">
-                Agent 会区分「文档事实 / 推断 / 知识库未记录」；引用可在回答中点开跳到原文段落。不可用时自动降级为普通搜索。
-              </p>
+              <p className="ask-hint muted small">回答会区分事实 / 推断 / 缺失，数字标记对应下方出处。</p>
             </div>
           )}
 
@@ -243,8 +241,8 @@ export default function AskPanel({ initialQuery, onClose, onSearch }: Props) {
             <div className="ask-loading">
               <span className="spinner" />
               <div>
-                <strong>正在检索并整理资料…</strong>
-                <p className="muted small">先本地检索相关文档，再交给 Agent 归纳；通常 3–15 秒，已用时 {elapsed}s。</p>
+                <strong>正在检索并整理…</strong>
+                <p className="muted small">已用时 {elapsed}s</p>
               </div>
             </div>
           )}
@@ -253,7 +251,7 @@ export default function AskPanel({ initialQuery, onClose, onSearch }: Props) {
         </div>
 
         <footer className="panel-foot">
-          <span className="muted small">回答基于知识库文档生成，请以引用原文为准</span>
+          <span className="muted small">请以引用原文为准</span>
           <span className="spacer" />
           {site.features.search && (
             <button type="button" className="linkish" onClick={() => onSearch(question.trim())}>
@@ -320,10 +318,13 @@ function AskResultView({
         <section className="answer-block">
           <div className="answer-head">出处（已校验）</div>
           <ul className="cite-list">
-            {result.citations.map((citation) => (
+            {result.citations.map((citation, index) => (
               <li key={`${citation.spaceId}:${citation.path}:${citation.anchor ?? ''}`}>
                 <button type="button" onClick={() => { onClose(); goToJump({ pid: null, anchor: citation.anchor }, citation.url); }}>
-                  <span className="cite-title">{citation.title}</span>
+                  <span className="cite-title">
+                    <span className="cite-index">{index + 1}</span>
+                    {citation.title}
+                  </span>
                   <span className="cite-path">
                     {citation.spaceName} · {citation.path}
                     {citation.anchor ? `#${citation.anchor}` : ''}
