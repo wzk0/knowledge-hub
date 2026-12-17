@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../lib/api';
+import { loadAskSnapshot, patchAskSnapshot } from '../lib/askStore';
 import { goToJump } from '../lib/jump';
 import { useApp, useSite } from '../lib/app-context';
 import type { AskResult, SearchHit } from '../lib/types';
@@ -7,6 +8,7 @@ import AnswerText from './AnswerText';
 import { AlertIcon, ArrowRight, CloseIcon, CopyIcon, SearchIcon, SparklesIcon } from './Icons';
 
 interface Props {
+  hidden: boolean;
   initialQuery: string;
   onClose: () => void;
   onSearch: (keyword: string) => void;
@@ -32,28 +34,76 @@ function saveQuestion(question: string): void {
 
 type Health = { enabled: boolean; available: boolean; version: string | null; reason: string | null; provider: string };
 
-export default function AskPanel({ initialQuery, onClose, onSearch }: Props) {
+export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Props) {
   const site = useSite();
   const { toast } = useApp();
-  const [question, setQuestion] = useState(initialQuery);
-  const [result, setResult] = useState<AskResult | null>(null);
+  const saved = loadAskSnapshot();
+  const [question, setQuestion] = useState(initialQuery || saved.question);
+  const [result, setResult] = useState<AskResult | null>(saved.result);
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(saved.error);
   const [health, setHealth] = useState<Health | null>(null);
   const [recent, setRecent] = useState<string[]>(() => loadQuestions());
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const lastInitial = useRef(initialQuery);
 
+  // Only an explicit prefill (from search or a tag) replaces the saved question;
+  // reopening the panel with no query must keep what the reader asked before.
   useEffect(() => {
-    setQuestion(initialQuery);
+    if (initialQuery && initialQuery !== lastInitial.current) {
+      lastInitial.current = initialQuery;
+      setQuestion(initialQuery);
+    }
   }, [initialQuery]);
 
+  // Persist the draft and the last answer for the next open.
   useEffect(() => {
+    patchAskSnapshot({ question, result, error });
+  }, [question, result, error]);
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const savedTop = loadAskSnapshot().scrollTop;
+    // The answer is laid out after mount; re-apply the saved position across a
+    // couple of frames (and once more after fonts settle) so it is not clamped
+    // to 0 by an empty scroll area.
+    if (savedTop > 0) {
+      const apply = () => {
+        body.scrollTop = savedTop;
+      };
+      apply();
+      const raf = requestAnimationFrame(() => {
+        apply();
+        requestAnimationFrame(apply);
+      });
+      const timer = window.setTimeout(apply, 120);
+      const onScroll = () => patchAskSnapshot({ scrollTop: body.scrollTop });
+      body.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        cancelAnimationFrame(raf);
+        window.clearTimeout(timer);
+        body.removeEventListener('scroll', onScroll);
+        patchAskSnapshot({ scrollTop: body.scrollTop });
+      };
+    }
+    const onScroll = () => patchAskSnapshot({ scrollTop: body.scrollTop });
+    body.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      body.removeEventListener('scroll', onScroll);
+      patchAskSnapshot({ scrollTop: body.scrollTop });
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hidden) return;
     const area = areaRef.current;
     area?.focus();
     if (initialQuery) area?.setSelectionRange(initialQuery.length, initialQuery.length);
-  }, [initialQuery]);
+  }, [initialQuery, hidden]);
 
   useEffect(() => {
     let alive = true;
@@ -87,7 +137,9 @@ export default function AskPanel({ initialQuery, onClose, onSearch }: Props) {
   }, [question]);
 
   const close = useCallback(() => {
-    abortRef.current?.abort();
+    // Hiding the dialog must not cancel the request: the answer is kept for the
+    // next open. The explicit "取消" button still aborts.
+    if (bodyRef.current) patchAskSnapshot({ scrollTop: bodyRef.current.scrollTop });
     onClose();
   }, [onClose]);
 
@@ -138,7 +190,13 @@ export default function AskPanel({ initialQuery, onClose, onSearch }: Props) {
   const canAsk = Boolean(site.features.agent) && Boolean(question.trim()) && !busy;
 
   return (
-    <div className="overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && close()}>
+    <div
+      className="overlay"
+      role="presentation"
+      style={hidden ? { display: 'none' } : undefined}
+      aria-hidden={hidden || undefined}
+      onMouseDown={(event) => event.target === event.currentTarget && close()}
+    >
       <div className="ask-panel" role="dialog" aria-modal="true" aria-label="向知识库提问">
         <header className="ask-head">
           <div className="ask-title">
@@ -188,7 +246,7 @@ export default function AskPanel({ initialQuery, onClose, onSearch }: Props) {
           </div>
         </div>
 
-        <div className="ask-body">
+        <div className="ask-body" ref={bodyRef}>
           {!site.features.agent && (
             <div className="notice warn">
               <AlertIcon />

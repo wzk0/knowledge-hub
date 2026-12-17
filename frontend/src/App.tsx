@@ -169,16 +169,15 @@ export default function App() {
             }}
           />
         )}
-        {panel === 'ask' && (
-          <AskPanel
-            initialQuery={panelQuery}
-            onClose={() => setPanel('none')}
-            onSearch={(keyword) => {
-              setPanelQuery(keyword);
-              setPanel('search');
-            }}
-          />
-        )}
+        <AskPanel
+          hidden={panel !== 'ask'}
+          initialQuery={panelQuery}
+          onClose={() => setPanel('none')}
+          onSearch={(keyword) => {
+            setPanelQuery(keyword);
+            setPanel('search');
+          }}
+        />
         {favoritesOpen && <FavoritesDrawer onClose={() => setFavoritesOpen(false)} />}
         <div className="toast-stack" aria-live="polite">
           {toasts.map((t) => (

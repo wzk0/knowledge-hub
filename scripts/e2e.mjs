@@ -136,15 +136,15 @@ async function main() {
   check('ask entry visible in the top bar', hasAskEntry);
   if (hasAskEntry) {
     await client.evaluate(`document.querySelector('.topbar-actions [title="向知识库提问"]').click()`, sessionId);
-    check('ask panel opens', await waitFor(`!!document.querySelector('.ask-panel')`));
+    check('ask panel opens', await waitFor(`(() => { const el = document.querySelector('.ask-panel'); return !!el && el.getBoundingClientRect().height > 0; })()`));
     check('agent status is reported', await waitFor(`!!document.querySelector('.ask-status')`));
     await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`, sessionId);
     await sleep(200);
-    check('ask panel closes with Escape', await client.evaluate(`!document.querySelector('.ask-panel')`, sessionId));
+    check('ask panel closes with Escape', await client.evaluate(`(() => { const el = document.querySelector('.ask-panel'); return !el || el.getBoundingClientRect().height === 0; })()`, sessionId));
 
     if (process.env.KH_E2E_ASK === '1') {
       await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'j',ctrlKey:true,bubbles:true}))`, sessionId);
-      await waitFor(`!!document.querySelector('.ask-panel')`);
+      await waitFor(`(() => { const el = document.querySelector('.ask-panel'); return !!el && el.getBoundingClientRect().height > 0; })()`);
       await client.evaluate(
         `(() => { const ta = document.querySelector('.ask-input textarea');
           const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set;
