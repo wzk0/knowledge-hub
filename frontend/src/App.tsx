@@ -1,3 +1,4 @@
+import { Button, Dialog, Drawer } from '@usememos/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from './lib/api';
 import type { SiteConfig } from './lib/types';
@@ -42,6 +43,18 @@ export default function App() {
 
   useEffect(() => () => toastTimers.current.forEach((timer) => window.clearTimeout(timer)), []);
 
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport || (panel === 'none' && !favoritesOpen)) return;
+    const update = () => document.documentElement.style.setProperty('--visual-height', viewport.height + 'px');
+    update();
+    viewport.addEventListener('resize', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      document.documentElement.style.removeProperty('--visual-height');
+    };
+  }, [panel, favoritesOpen]);
+
   const loadSite = useCallback(async () => {
     try {
       const data = await api.site();
@@ -52,6 +65,7 @@ export default function App() {
       applyTheme(choice);
       if (data.app.title) document.title = data.app.title;
       if (data.app.language) document.documentElement.lang = data.app.language;
+      document.documentElement.dataset.motion = data.ui.animations ? 'auto' : 'off';
       const root = document.documentElement.style;
       if (data.ui.contentWidth) root.setProperty('--content-width', data.ui.contentWidth);
       if (data.ui.fontSize) root.setProperty('--content-font-size', data.ui.fontSize);
@@ -88,7 +102,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key.toLowerCase() === 'k') {
+      if (mod && event.key.toLowerCase() === 'k' && site?.features.search) {
         event.preventDefault();
         setPanelQuery('');
         setPanel((current) => (current === 'search' ? 'none' : 'search'));
@@ -136,9 +150,9 @@ export default function App() {
         <AlertIcon />
         <h1>知识库暂时不可用</h1>
         <p>{error}</p>
-        <button type="button" className="btn primary" onClick={() => void loadSite()}>
+        <Button variant="primary" type="button" className="btn primary" onClick={() => void loadSite()}>
           重试
-        </button>
+        </Button>
       </div>
     );
   }
@@ -159,8 +173,10 @@ export default function App() {
           {route.name === 'doc' && <DocPage path={route.path} />}
           {route.name === 'notfound' && <NotFound />}
         </Shell>
-        {panel === 'search' && (
-          <SearchPanel
+        <Dialog.Root open={panel === 'search'} onOpenChange={(open) => { if (!open) setPanel('none'); }}>
+          <Dialog.Popup variant="bare" className="search-panel" closeLabel="关闭">
+            <Dialog.Title className="mu-visually-hidden">搜索知识库</Dialog.Title>
+            <SearchPanel
             initialQuery={panelQuery}
             onClose={() => setPanel('none')}
             onAsk={(question) => {
@@ -168,7 +184,8 @@ export default function App() {
               setPanel('ask');
             }}
           />
-        )}
+          </Dialog.Popup>
+        </Dialog.Root>
         <AskPanel
           hidden={panel !== 'ask'}
           initialQuery={panelQuery}
@@ -178,7 +195,12 @@ export default function App() {
             setPanel('search');
           }}
         />
-        {favoritesOpen && <FavoritesDrawer onClose={() => setFavoritesOpen(false)} />}
+        <Drawer.Root open={favoritesOpen} onOpenChange={(open) => { if (!open) setFavoritesOpen(false); }}>
+          <Drawer.Popup variant="bare" className="favorites-popup" closeLabel="关闭">
+            <Drawer.Title className="mu-visually-hidden">我的收藏</Drawer.Title>
+            <FavoritesDrawer onClose={() => setFavoritesOpen(false)} />
+          </Drawer.Popup>
+        </Drawer.Root>
         <div className="toast-stack" aria-live="polite">
           {toasts.map((t) => (
             <div key={t.id} className={`toast toast--${t.kind}`}>

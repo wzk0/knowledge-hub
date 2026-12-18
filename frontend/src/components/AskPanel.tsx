@@ -1,3 +1,4 @@
+import { Button, Dialog } from "@usememos/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../lib/api';
 import { loadAskSnapshot, patchAskSnapshot } from '../lib/askStore';
@@ -48,16 +49,15 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const lastInitial = useRef(initialQuery);
+
 
   // Only an explicit prefill (from search or a tag) replaces the saved question;
   // reopening the panel with no query must keep what the reader asked before.
   useEffect(() => {
-    if (initialQuery && initialQuery !== lastInitial.current) {
-      lastInitial.current = initialQuery;
+    if (!hidden && initialQuery) {
       setQuestion(initialQuery);
     }
-  }, [initialQuery]);
+  }, [hidden, initialQuery]);
 
   // Persist the draft and the last answer for the next open.
   useEffect(() => {
@@ -96,7 +96,7 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
       body.removeEventListener('scroll', onScroll);
       patchAskSnapshot({ scrollTop: body.scrollTop });
     };
-  }, []);
+  }, [hidden]);
 
   useEffect(() => {
     if (hidden) return;
@@ -190,14 +190,9 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
   const canAsk = Boolean(site.features.agent) && Boolean(question.trim()) && !busy;
 
   return (
-    <div
-      className="overlay"
-      role="presentation"
-      style={hidden ? { display: 'none' } : undefined}
-      aria-hidden={hidden || undefined}
-      onMouseDown={(event) => event.target === event.currentTarget && close()}
-    >
-      <div className="ask-panel" role="dialog" aria-modal="true" aria-label="向知识库提问">
+    <Dialog.Root open={!hidden} onOpenChange={(open) => { if (!open) close(); }}>
+      <Dialog.Popup variant="bare" className="ask-panel" initialFocus={areaRef}>
+        <Dialog.Title className="mu-visually-hidden">向知识库提问</Dialog.Title>
         <header className="ask-head">
           <div className="ask-title">
             <span className="ask-icon">
@@ -221,7 +216,7 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
             ref={areaRef}
             value={question}
             rows={2}
-            placeholder="例如：LIS 报告无法回传，应该按什么顺序排查？"
+            placeholder="如何在更换浏览器后恢复收藏？"
             onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -235,13 +230,13 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
             <span className="muted small">Enter 发送 · Shift+Enter 换行</span>
             <span className="spacer" />
             {busy ? (
-              <button type="button" className="btn ghost small" onClick={cancel}>
+              <Button variant="neutral" type="button" className="btn ghost small" onClick={cancel}>
                 取消（{elapsed}s）
-              </button>
+              </Button>
             ) : (
-              <button type="button" className="btn primary small" onClick={() => void ask()} disabled={!canAsk}>
+              <Button variant="primary" type="button" className="btn primary small" onClick={() => void ask()} disabled={!canAsk}>
                 <SparklesIcon /> 提问
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -264,9 +259,9 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
                 <strong>Agent 当前不可用</strong>
                 <p>{health?.reason ?? '请检查服务器上的 pi 可执行文件与模型配置。'}</p>
                 <p className="muted small">仍可用关键词搜索：</p>
-                <button type="button" className="btn ghost small" onClick={() => onSearch(question.trim())}>
+                <Button variant="neutral" type="button" className="btn ghost small" onClick={() => onSearch(question.trim())}>
                   <SearchIcon /> 改用关键词搜索
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -317,8 +312,8 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
             </button>
           )}
         </footer>
-      </div>
-    </div>
+      </Dialog.Popup>
+    </Dialog.Root>
   );
 }
 
@@ -348,9 +343,9 @@ function AskResultView({
           <div>
             <strong>{label}</strong>
             <p>{result.message ?? '智能检索暂不可用，以下是普通搜索结果。'}</p>
-            <button type="button" className="btn ghost small" onClick={() => onSearch(result.fallback?.query ?? '')}>
+            <Button variant="neutral" type="button" className="btn ghost small" onClick={() => onSearch(result.fallback?.query ?? '')}>
               <SearchIcon /> 改用关键词搜索
-            </button>
+            </Button>
           </div>
         </div>
       )}

@@ -1,3 +1,5 @@
+import { Button, Drawer } from '@usememos/ui';
+import { ListIcon } from './Icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TocEntry } from '../lib/types';
 
@@ -17,6 +19,8 @@ interface TocProps {
  * follows the active entry once scrolling has settled.
  */
 export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocProps) {
+  const [open, setOpen] = useState(false);
+  const target = useRef<TocEntry | null>(null);
   const visible = entries.filter((entry) => entry.depth >= minDepth && entry.depth <= depth && entry.text);
   const [active, setActive] = useState<string>('');
   const asideRef = useRef<HTMLElement | null>(null);
@@ -67,7 +71,7 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
       if (followTimer.current !== null) window.clearTimeout(followTimer.current);
       followTimer.current = window.setTimeout(() => {
         followTimer.current = null;
-        followActive('smooth');
+        followActive(smoothScroll ? 'smooth' : 'auto');
       }, 280);
     };
 
@@ -79,7 +83,7 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
           unlockTimer.current = null;
           locked.current = false;
           update();
-          followActive('smooth');
+          followActive(smoothScroll ? 'smooth' : 'auto');
         }, 140);
         return;
       }
@@ -103,14 +107,14 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
       if (locked.current) {
         locked.current = false;
         update();
-        followActive('smooth');
+        followActive(smoothScroll ? 'smooth' : 'auto');
         return;
       }
       if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
       settleTimer.current = window.setTimeout(() => {
         settleTimer.current = null;
         update();
-        followActive('smooth');
+        followActive(smoothScroll ? 'smooth' : 'auto');
       }, 80);
     };
 
@@ -143,7 +147,7 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
       if (unlockTimer.current !== null) window.clearTimeout(unlockTimer.current);
       if (followTimer.current !== null) window.clearTimeout(followTimer.current);
     };
-  }, [visible.map((v) => v.id).join('|'), followActive]);
+  }, [visible.map((v) => v.id).join('|'), followActive, smoothScroll]);
 
   if (visible.length < 2) return null;
 
@@ -161,9 +165,7 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
     }
   };
 
-  return (
-    <aside className="toc" aria-label="本页目录" ref={asideRef}>
-      <div className="toc-title">本页目录</div>
+  const links = (mobile: boolean) => (
       <ul>
         {visible.map((entry) => (
           <li key={entry.id} className={`toc-depth-${entry.depth}`}>
@@ -174,7 +176,10 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
               onMouseDown={(event) => event.preventDefault()}
               onClick={(event) => {
                 event.preventDefault();
-                jump(entry);
+                if (mobile) {
+                  target.current = entry;
+                  setOpen(false);
+                } else jump(entry);
                 (event.currentTarget as HTMLElement).blur();
               }}
             >
@@ -183,6 +188,26 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
           </li>
         ))}
       </ul>
-    </aside>
+  );
+
+  return (
+    <>
+      <aside className="toc" aria-label="本页目录" ref={asideRef}>
+        <div className="toc-title">本页目录</div>
+        {links(false)}
+      </aside>
+      <Drawer.Root side="bottom" open={open} onOpenChange={setOpen} onOpenChangeComplete={shown => {
+        if (!shown && target.current) {
+          jump(target.current);
+          target.current = null;
+        }
+      }}>
+        <Drawer.Trigger render={<Button className="outline-trigger" icon={<ListIcon />} aria-label="本页目录" />} />
+        <Drawer.Popup closeLabel="关闭目录">
+          <Drawer.Title>本页目录</Drawer.Title>
+          <nav className="toc mobile-outline">{links(true)}</nav>
+        </Drawer.Popup>
+      </Drawer.Root>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { Button } from '@usememos/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, href } from '../lib/api';
 import { navigate } from '../lib/router';
@@ -18,7 +19,15 @@ export default function DocPage({ path }: { path: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(() => !getCachedDoc(path));
   const loadedPath = useRef<string | null>(getCachedDoc(path) ? path : null);
+  const [scrolled, setScrolled] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > window.innerHeight);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -73,7 +82,7 @@ export default function DocPage({ path }: { path: string }) {
       const heading = (firstHeading.textContent ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
       const title = data.doc.title.replace(/\s+/g, ' ').trim().toLowerCase();
       // Hide only when the body heading is really the same title (possibly with
-      // a prefix such as "HIS 门诊收费流程" vs "门诊收费流程").
+      // a prefix such as "指南 全文搜索" vs "全文搜索").
       if (heading && (title.includes(heading) || heading.includes(title))) firstHeading.hidden = true;
     }
     void applyPendingJump(body).then((notice) => {
@@ -128,9 +137,9 @@ export default function DocPage({ path }: { path: string }) {
               <p>{error ?? '文档不存在'}</p>
             </div>
           </div>
-          <button type="button" className="btn ghost" onClick={() => navigate('')}>
+          <Button variant="neutral" type="button" className="btn ghost" onClick={() => navigate('')}>
             回到首页
-          </button>
+          </Button>
         </article>
       </div>
     );
@@ -144,12 +153,13 @@ export default function DocPage({ path }: { path: string }) {
   });
   const showToc = site.ui.showToc && doc.toc.length > 1;
 
+  const smooth = site.ui.smoothScroll && site.ui.animations && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stale = loadedPath.current !== path;
 
   return (
     <div className={`doc-layout${showToc ? ' with-toc' : ''}`}>
       {pending && <div className="doc-progress" role="progressbar" aria-label="正在加载文档" />}
-      <article className={`doc-card${stale ? ' doc-card--stale' : ''}`}>
+      <article key={doc.path} className={`doc-card${stale ? ' doc-card--stale' : ''}`}>
         {site.ui.showBreadcrumbs && crumbs.length > 1 && (
           <nav className="breadcrumbs" aria-label="位置">
             {crumbs.map((crumb, index) => {
@@ -284,16 +294,16 @@ export default function DocPage({ path }: { path: string }) {
         </footer>
       </article>
 
-      {showToc && <Toc entries={doc.toc} depth={site.ui.tocDepth} smoothScroll={site.ui.smoothScroll} />}
+      {showToc && <Toc entries={doc.toc} depth={site.ui.tocDepth} key={`toc-${doc.path}`} smoothScroll={smooth} />}
 
       {site.features.favorites && site.ui.showFavorites && (
-        <SelectionPopover containerRef={bodyRef} space={{ id: 'main', name: site.space.name }} doc={{ path: doc.path, title: doc.title }} />
+        <SelectionPopover key={`selection-${doc.path}`} containerRef={bodyRef} space={{ id: 'main', name: site.space.name }} doc={{ path: doc.path, title: doc.title }} />
       )}
       <button
         type="button"
-        className="to-top"
+        className="to-top" hidden={!scrolled}
         aria-label="回到顶部"
-        onClick={() => window.scrollTo({ top: 0, behavior: site.ui.smoothScroll ? 'smooth' : 'auto' })}
+        onClick={() => window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })}
       >
         ↑
       </button>

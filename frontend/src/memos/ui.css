@@ -1,0 +1,16 @@
+@layer theme, base, mu, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+@source "../components/Shell.tsx";
+@source "../components/Sidebar.tsx";
+@source "../pages/Home.tsx";
+@import "@usememos/ui/tokens.css";
+@import "@usememos/ui/styles.css";
+@import "@usememos/ui/tailwind.css";
+@import "./default.css";
+@layer base {
+  *, ::before, ::after { border-style: solid; border-width: 0; }
+  h1,h2,h3,p { margin: 0; }
+  svg.lucide { flex-shrink: 0; stroke-width: var(--mu-icon-stroke); }
+}

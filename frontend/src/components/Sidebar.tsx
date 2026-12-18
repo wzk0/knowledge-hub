@@ -1,7 +1,10 @@
+import SidebarSection from '../memos/SidebarSection';
+import { SIDEBAR_ROW_CLASSES, SIDEBAR_ROW_COUNT_RAIL_CLASSES, sidebarRowStateClasses, sidebarRowStateAttributes, SidebarRowIconSlot } from '../memos/SidebarRow';
+import { Button } from '@usememos/ui';
 import { useEffect, useState } from 'react';
 import { navigate } from '../lib/router';
 import type { TreeNode } from '../lib/types';
-import { ChevronDown, ChevronRight, DiagramIcon, ExpandCollapseIcon, FileIcon, FolderIcon, FolderOpenIcon, HistoryIcon, HomeIcon, MindmapIcon } from './Icons';
+import { ChevronRight, DiagramIcon, ExpandCollapseIcon, FileIcon, FolderIcon, FolderOpenIcon, HistoryIcon, HomeIcon, MindmapIcon } from './Icons';
 import { prefetchDoc } from '../lib/docCache';
 
 interface SidebarProps {
@@ -100,20 +103,14 @@ export default function Sidebar({ tree, currentPath, defaultExpanded, onNavigate
   };
 
   return (
-    <section className="side-section" aria-label="文档目录">
-      <div className="side-section-head">
-        <h2>目录</h2>
-        <button type="button" className="side-section-more" aria-label="全部展开或收起" title="全部展开 / 收起" onClick={toggleAll}>
-          <ExpandCollapseIcon />
-        </button>
-      </div>
-      <div className="side-rows">
+    <SidebarSection label="目录" ariaLabel="文档目录" action={
+      <Button size="sm" variant="ghost" icon={<ExpandCollapseIcon />} aria-label="全部展开或收起" title="全部展开 / 收起" onClick={toggleAll} />
+    }>
         {tree.length === 0 && <p className="tree-empty">还没有文档</p>}
         {tree.map((node) => (
           <Node key={node.path} node={node} currentPath={currentPath} collapsed={collapsed} onToggle={toggle} onOpen={open} />
         ))}
-      </div>
-    </section>
+    </SidebarSection>
   );
 }
 
@@ -125,81 +122,35 @@ function Node(props: {
   onOpen: (path: string) => void;
 }) {
   const { node, currentPath, collapsed, onToggle, onOpen } = props;
-  const selected = node.type === 'doc' && currentPath === node.path;
-  const base = node.path.split('/').pop() ?? '';
-  const docIcon = /^(readme|index)\.(md|markdown)$/i.test(base)
-    ? <HomeIcon />
-    : /^changelog\./i.test(base)
-      ? <HistoryIcon />
-      : node.hasMindmap
-        ? <MindmapIcon />
-        : node.hasDiagram
-          ? <DiagramIcon />
-          : <FileIcon />;
-
-  // A directory whose only content is README/index collapses to one document row.
-  if (node.type === 'dir') {
-    const only = node.children?.length === 1 ? node.children[0] : undefined;
-    if (only && only.type === 'doc' && /^(readme|index)\.(md|markdown)$/i.test(only.name)) {
-      const leafSelected = currentPath === only.path;
-      return (
-        <button
-          type="button"
-          aria-current={leafSelected ? 'page' : undefined}
-          className={`side-row side-row--leaf${leafSelected ? ' current' : ''}`}
-          onMouseEnter={() => prefetchDoc(only.path)}
-          onFocus={() => prefetchDoc(only.path)}
-          onClick={() => onOpen(only.path)}
-        >
-          <span className="side-row-chevron" aria-hidden="true" />
-          <span className="side-row-icon">{<FolderIcon />}</span>
-          <span className="side-row-label">{node.title || only.title}</span>
-          {typeof node.childCount === 'number' && <span className="side-row-count">{node.childCount}</span>}
-        </button>
-      );
-    }
-  }
-
-  if (node.type === 'doc') {
-    return (
-      <button
-        type="button"
-        className={`side-row side-row--leaf${selected ? ' current' : ''}`}
-        onMouseEnter={() => prefetchDoc(node.path)}
-        onFocus={() => prefetchDoc(node.path)}
-        onClick={() => onOpen(node.path)}
-        aria-current={selected ? 'page' : undefined}
-      >
-        <span className="side-row-chevron" aria-hidden="true" />
-        <span className="side-row-icon">{docIcon}</span>
-        <span className="side-row-label">{node.title}</span>
-      </button>
-    );
-  }
-
+  const only = node.children?.length === 1 ? node.children[0] : undefined;
+  const leaf = node.type === 'doc' ? node :
+    only?.type === 'doc' && /^(readme|index)\.(md|markdown)$/i.test(only.name) ? only : null;
   const expanded = !collapsed.has(node.path);
-  const isAncestor = currentPath ? currentPath.startsWith(`${node.path}/`) : false;
+  const selected = leaf?.path === currentPath;
+  const state = selected ? 'checked' : 'idle';
+  const Icon = node.type === 'dir' ? (expanded && !leaf ? FolderOpenIcon : FolderIcon)
+    : /^(readme|index)\./i.test(node.name) ? HomeIcon
+    : /^changelog\./i.test(node.name) ? HistoryIcon
+    : node.hasMindmap ? MindmapIcon : node.hasDiagram ? DiagramIcon : FileIcon;
+  const preload = () => { if (leaf) prefetchDoc(leaf.path); };
   return (
     <>
-      <button
-        type="button"
-        className={`side-row side-row--dir${isAncestor ? ' ancestor' : ''}`}
-        onClick={() => onToggle(node.path)}
-        aria-expanded={expanded}
-      >
-        <span className="side-row-chevron">{expanded ? <ChevronDown /> : <ChevronRight />}</span>
-        <span className="side-row-icon">{expanded ? <FolderOpenIcon /> : <FolderIcon />}</span>
-        <span className="side-row-label">{node.title}</span>
-        {typeof node.childCount === 'number' && <span className="side-row-count">{node.childCount}</span>}
+      <button type="button" className={`side-row ${SIDEBAR_ROW_CLASSES} ${sidebarRowStateClasses(state)}`}
+        {...sidebarRowStateAttributes(state)}
+        title={node.title} aria-current={selected ? 'page' : undefined}
+        aria-expanded={leaf ? undefined : expanded}
+        onMouseEnter={preload} onFocus={preload}
+        onClick={() => leaf ? onOpen(leaf.path) : onToggle(node.path)}>
+        <SidebarRowIconSlot icon={Icon} />
+        <span data-sidebar-label className="min-w-0 flex-1 truncate text-start">{node.title}</span>
+        {node.childCount != null && <span className={SIDEBAR_ROW_COUNT_RAIL_CLASSES}>{node.childCount}</span>}
+        {!leaf && <ChevronRight className={`mu-icon-sm transition-transform ${expanded ? 'rotate-90' : ''}`} />}
       </button>
-      {expanded && (
-        <div className="side-children">
-          {(node.children ?? []).map((child) => (
-            <Node key={child.path} node={child} currentPath={currentPath} collapsed={collapsed} onToggle={onToggle} onOpen={onOpen} />
-          ))}
+      {!leaf && expanded && (
+        <div className="side-children flex flex-col gap-0.5">
+          {node.children?.map((child) => <Node key={child.path} {...props} node={child} />)}
         </div>
       )}
     </>
   );
 }
-

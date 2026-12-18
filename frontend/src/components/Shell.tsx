@@ -1,19 +1,20 @@
-import { useEffect, useState } from 'react';
+import { Button, Drawer } from '@usememos/ui';
+import { Library, PanelsTopLeft } from 'lucide-react';
+import SidebarResizeHandle from '../memos/SidebarResizeHandle';
+import useSidebarWidth from '../memos/useSidebarWidth';
+import { sidebarSurfaceVariants } from '../memos/sidebar-layout';
+import { sidebarRowStateClasses } from '../memos/SidebarRow';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ReactNode } from 'react';
 import { api, href } from '../lib/api';
 import { navigate, type Route } from '../lib/router';
 import { useApp, useSite } from '../lib/app-context';
 import type { TreeResponse } from '../lib/types';
 import Sidebar from './Sidebar';
-import { BookIcon, BookmarkIcon, CloseIcon, MenuIcon, MoonIcon, SearchIcon, SparklesIcon, SunIcon, SystemIcon } from './Icons';
+import { BookmarkIcon, CloseIcon, MenuIcon, MoonIcon, SearchIcon, SparklesIcon, SunIcon, SystemIcon } from './Icons';
 import { applyTheme, storedTheme, type ThemeChoice } from '../lib/theme';
 import { favoritesDb, onFavoritesChanged } from '../lib/favorites';
 
-/**
- * Shell laid out after the Memos sidebar (web/src/components/AppSidebar):
- * 272px rail, 28px rows with 6px radius, one search pill at the end of the nav row,
- * a rule, a scrolling section list, and an account-style row pinned at the bottom.
- */
 export default function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const site = useSite();
   const { openSearch, openAsk, openFavorites, navOpen, setNavOpen } = useApp();
@@ -64,90 +65,74 @@ export default function Shell({ route, children }: { route: Route; children: Rea
     setNavOpen(false);
   };
 
+  const shell = useRef<HTMLDivElement>(null);
+  const { width, minWidth, maxWidth, setWidth } = useSidebarWidth();
+  const [mobile, setMobile] = useState(() => matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const media = matchMedia('(max-width: 767px)');
+    const change = () => { setMobile(media.matches); setNavOpen(false); };
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, [setNavOpen]);
+
+  const brand = (
+    <a className={sidebarSurfaceVariants({ role: mobile ? 'mobileBrand' : 'headerBrand' })}
+      href={href('')} onClick={(event) => { event.preventDefault(); goHome(); }}>
+      {site.app.branding.logo ? <img src={site.app.branding.logo} alt="" height={20} /> : <PanelsTopLeft size={20} />}
+      <span className="truncate mu-label">{site.space.name || site.app.name}</span>
+    </a>
+  );
+  const actions = (
+    <nav className="topbar-actions flex items-center gap-1" aria-label="快捷操作">
+      {site.features.agent && <Button variant="ghost" icon={<SparklesIcon />} aria-label="向知识库提问" title="向知识库提问" onClick={() => openAsk()} />}
+      {site.features.favorites && <Button variant="ghost" icon={<BookmarkIcon />} aria-label="我的收藏" title={`我的收藏（${count}）`} onClick={openFavorites} />}
+      {site.features.search && <Button variant="ghost" icon={<SearchIcon />} aria-label="搜索" title="搜索" onClick={() => openSearch()} />}
+    </nav>
+  );
+  const sidebar = (
+    <aside className="side mu-compact flex h-full w-full select-none flex-col bg-mu-canvas text-mu-text-secondary" aria-label="导航">
+      <div className="flex h-13 shrink-0 items-center justify-between gap-2 px-3">
+        {brand}
+        {mobile && <Button variant="ghost" icon={<CloseIcon />} aria-label="关闭目录" onClick={() => setNavOpen(false)} />}
+      </div>
+      <div className="flex items-center justify-between gap-1 px-3">
+        <button type="button" className={`${sidebarSurfaceVariants({ role: 'navPill' })} ${sidebarRowStateClasses(currentPath ? 'idle' : 'current')} gap-1`} onClick={goHome}>
+          <Library className="mu-icon" /><span className="mu-label-sm">首页</span>
+        </button>
+        {!mobile && actions}
+      </div>
+      <div className="mx-3 mt-2 border-t border-mu-line/70" />
+      <div className="min-h-0 grow overflow-y-auto overscroll-contain px-3 py-3">
+        {tree && <Sidebar tree={tree.tree} currentPath={currentPath} defaultExpanded={site.ui.navDefaultExpanded} onNavigate={() => setNavOpen(false)} />}
+      </div>
+      <div className="side-foot flex items-center justify-between gap-2 px-5 py-3 mu-caption">
+        <span>{tree?.docs.length ?? site.stats?.docs ?? 0} 篇文档</span>
+        {site.app.theme.allowSwitch && <Button variant="ghost" icon={<ThemeIcon />} aria-label="切换主题" title="切换主题" onClick={cycleTheme} />}
+      </div>
+    </aside>
+  );
+
   return (
-    <div className="shell">
-      <aside className={`side${navOpen ? ' open' : ''}`} aria-label="导航">
-        <div className="side-head">
-          <a
-            className="side-brand"
-            href={href('')}
-            onClick={(event) => {
-              event.preventDefault();
-              goHome();
-            }}
-          >
-            {site.app.branding.logo ? <img src={site.app.branding.logo} alt="" className="side-logo" /> : <span className="side-mark" aria-hidden="true" />}
-            <span className="side-name">{site.space.name || site.app.name}</span>
-          </a>
-          <button type="button" className="icon-btn side-close" aria-label="关闭目录" onClick={() => setNavOpen(false)}>
-            <CloseIcon />
-          </button>
+    <div ref={shell} className="shell" style={{ '--app-sidebar-width': width + 'px' } as CSSProperties}>
+      {mobile ? (
+        <Drawer.Root side="start" open={navOpen} onOpenChange={setNavOpen}>
+          <Drawer.Popup variant="bare" closeLabel="关闭目录" className="w-72 max-w-[calc(100%-2rem)]">
+            <Drawer.Title className="mu-visually-hidden">导航</Drawer.Title>
+            {sidebar}
+          </Drawer.Popup>
+        </Drawer.Root>
+      ) : (
+        <div className="sticky top-0 h-dvh border-e border-mu-line/70">
+          {sidebar}
+          <SidebarResizeHandle width={width} minWidth={minWidth} maxWidth={maxWidth} onWidthChange={setWidth} targetRef={shell} />
         </div>
-
-        <nav className="side-nav" aria-label="主导航">
-          <button type="button" className={`nav-pill${route.name === 'home' ? ' current' : ''}`} onClick={goHome}>
-            <BookIcon />
-            <span>首页</span>
-          </button>
-        </nav>
-
-        <div className="side-divider" />
-
-        <div className="side-scroll">
-          <Sidebar tree={tree?.tree ?? []} currentPath={currentPath} defaultExpanded={site.ui.navDefaultExpanded} onNavigate={() => setNavOpen(false)} />
-
-          <div className="side-account">
-            <span className="account-avatar" aria-hidden="true">
-              {(site.space.name || site.app.name).slice(0, 1)}
-            </span>
-            <span className="account-name">{tree?.docs.length ?? site.stats?.docs ?? 0} 篇文档</span>
-          </div>
-        </div>
-      </aside>
-
-      {navOpen && <button type="button" className="side-backdrop" aria-label="关闭目录" onClick={() => setNavOpen(false)} />}
-
+      )}
       <div className="shell-main">
-        <header className="topbar">
-          <button type="button" className="icon-btn topbar-menu" aria-label="打开目录" onClick={() => setNavOpen(true)}>
-            <MenuIcon />
-          </button>
-          <a
-            className="topbar-brand"
-            href={href('')}
-            onClick={(event) => {
-              event.preventDefault();
-              goHome();
-            }}
-          >
-            <span className="side-mark" aria-hidden="true" />
-            {site.space.name || site.app.name}
-          </a>
-          <div className="topbar-actions">
-            {site.features.search && (
-              <button type="button" className="icon-btn topbar-search" aria-label="搜索（Ctrl/⌘ K）" title="搜索" onClick={() => openSearch()}>
-                <SearchIcon />
-              </button>
-            )}
-            {site.features.agent && (
-              <button type="button" className="icon-btn" aria-label="向知识库提问（Ctrl/⌘ J）" title="向知识库提问" onClick={() => openAsk()}>
-                <SparklesIcon />
-              </button>
-            )}
-            {site.features.favorites && (
-              <button type="button" className="icon-btn" aria-label="我的收藏" title="我的收藏" onClick={openFavorites}>
-                <BookmarkIcon />
-                {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
-              </button>
-            )}
-            {site.app.theme.allowSwitch && (
-              <button type="button" className="icon-btn topbar-theme" aria-label="切换主题" title="切换主题" onClick={cycleTheme}>
-                <ThemeIcon />
-              </button>
-            )}
-          </div>
-        </header>
-
+        {mobile && <header className="topbar sticky top-0 z-20 flex w-full items-center gap-1 border-b border-mu-line/70 bg-mu-canvas/90 px-2 backdrop-blur-md">
+          <Button variant="ghost" icon={<MenuIcon />} aria-label="打开目录" onClick={() => setNavOpen(true)} />
+          {brand}
+          <div className="ms-auto">{actions}</div>
+        </header>}
         <main className="content">{children}</main>
 
         {site.app.footer.enabled && (

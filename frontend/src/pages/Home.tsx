@@ -1,13 +1,17 @@
+import { Button, Badge } from '@usememos/ui';
+import { MEMO_CARD_BASE_CLASSES, MEMO_TIME_CONTROL_CLASSES } from '../memos/constants';
+import { Folder, Library } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, href } from '../lib/api';
 import { navigate } from '../lib/router';
 import { useApp, useSite } from '../lib/app-context';
 import type { RecentDoc, TagCount, TreeResponse } from '../lib/types';
-import { ClockIcon, SearchIcon, SparklesIcon } from '../components/Icons';
+import { SearchIcon, SparklesIcon } from '../components/Icons';
 
 export default function Home() {
   const site = useSite();
   const { openSearch, openAsk } = useApp();
+  const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<RecentDoc[]>([]);
   const [tags, setTags] = useState<TagCount[]>([]);
   const [tree, setTree] = useState<TreeResponse | null>(null);
@@ -41,52 +45,29 @@ export default function Home() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        {site.app.home.show_welcome && (
-          <>
-            <h1>{site.space.name || site.app.title}</h1>
-            {(site.space.description || site.app.intro) && <p className="page-lede">{site.space.description || site.app.intro}</p>}
-          </>
-        )}
-        <div className="stat-row">
-          <span>
-            <strong>{docs}</strong> 篇文档
-          </span>
-          {recent[0]?.updatedAt && (
-            <>
-              <span className="dot" aria-hidden="true" />
-              <span>
-                <ClockIcon /> 更新于 {relativeDate(recent[0].updatedAt)}
-              </span>
-            </>
-          )}
-          {site.space.git && (
-            <>
-              <span className="dot" aria-hidden="true" />
-              <span className="pill">Git 同步</span>
-            </>
-          )}
-        </div>
-      </header>
-
+      {site.app.home.show_welcome && (
+        <header className="mb-4 flex flex-col gap-1">
+          <h1 className="mu-heading">{site.space.name || site.app.title}</h1>
+          <p className="mu-caption text-mu-text-secondary">{site.space.description || site.app.intro}</p>
+        </header>
+      )}
       {error && <div className="notice error">{error}</div>}
-
-      <section className="quick-card">
-        {site.features.search && (
-          <button type="button" className="quick-btn" onClick={() => openSearch()}>
-            <SearchIcon />
-            <span>搜索标题、正文、标签…</span>
-            <kbd>⌘K</kbd>
-          </button>
-        )}
-        {site.features.agent && (
-          <button type="button" className="quick-btn quick-btn--ask" onClick={() => openAsk()}>
-            <SparklesIcon />
-            <span>向知识库提问</span>
-            <kbd>⌘J</kbd>
-          </button>
-        )}
-      </section>
+      {(site.features.search || site.features.agent) && (
+        <form className={`${MEMO_CARD_BASE_CLASSES} composer`} onSubmit={(event) => {
+          event.preventDefault();
+          (site.features.search ? openSearch : openAsk)(query.trim());
+        }}>
+          <input aria-label="查询知识库" value={query} onChange={event => setQuery(event.target.value)}
+            placeholder={site.features.search ? '搜索标题、正文或标签…' : '向知识库提问…'} />
+          <div className="flex w-full items-center gap-2">
+            {site.ui.showStatistics && <span className="mu-caption text-mu-text-secondary">{docs} 篇文档</span>}
+            <span className="grow" />
+            {site.features.agent && <Button type={site.features.search ? 'button' : 'submit'} variant="ghost" icon={<SparklesIcon />}
+              onClick={site.features.search ? () => openAsk(query.trim()) : undefined}>提问</Button>}
+            {site.features.search && <Button type="submit" variant="primary" icon={<SearchIcon />}>搜索</Button>}
+          </div>
+        </form>
+      )}
 
       {site.app.home.show_recent && recent.length > 0 && (
         <section className="section">
@@ -101,24 +82,24 @@ export default function Home() {
               return (
                 <a
                   key={doc.path}
-                  className="memo-card"
+                  className={`${MEMO_CARD_BASE_CLASSES} memo-card`}
                   href={href(`d/${doc.path.split('/').map(encodeURIComponent).join('/')}`)}
                   onClick={(event) => {
                     event.preventDefault();
                     openDoc(doc.path);
                   }}
                 >
-                  <div className="memo-head">
-                    <span className="memo-avatar" aria-hidden="true">{label.slice(0, 1)}</span>
-                    <span className="memo-author">{label}</span>
-                    <span className="memo-time">{relativeDate(doc.updatedAt)}</span>
+                  <div className="flex w-full items-center gap-2 mu-caption text-mu-text-secondary">
+                    <span className="memo-avatar">{parent ? <Folder size={15} /> : <Library size={15} />}</span>
+                    <span className="truncate mu-label-sm">{label}</span>
+                    <span className={MEMO_TIME_CONTROL_CLASSES}>{relativeDate(doc.updatedAt)}</span>
                   </div>
-                  <h3 className="memo-title">{doc.title}</h3>
-                  {doc.description && <p className="memo-desc">{doc.description}</p>}
+                  <h3 className="mu-heading">{doc.title}</h3>
+                  {doc.description && <p className="mu-body text-mu-text-secondary">{doc.description}</p>}
                   {doc.tags.length > 0 && (
                     <div className="memo-tags">
                       {doc.tags.slice(0, 4).map((tag) => (
-                        <span key={tag} className="memo-tag">#{tag}</span>
+                        <Badge key={tag}>#{tag}</Badge>
                       ))}
                     </div>
                   )}
@@ -161,7 +142,7 @@ export default function Home() {
         </section>
       )}
 
-      {docs === 0 && !error && (
+      {tree && docs === 0 && !error && (
         <div className="notice info">
           这个知识库还没有内容。把 Markdown 文件放进服务器配置的内容目录即可（前端不提供编辑入口）。
         </div>

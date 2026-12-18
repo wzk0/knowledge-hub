@@ -1,3 +1,4 @@
+import { Button } from '@usememos/ui';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, startTransition } from 'react';
 import { ApiError, api, encodePath } from '../lib/api';
 import { goToJump } from '../lib/jump';
@@ -119,8 +120,7 @@ export default function SearchPanel({ initialQuery, onClose, onAsk }: Props) {
   };
 
   return (
-    <div className="overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && close()}>
-      <div className="search-panel" role="dialog" aria-modal="true" aria-label="搜索知识库">
+    <>
         <div className="search-input-row">
           <SearchIcon />
           <input
@@ -136,7 +136,7 @@ export default function SearchPanel({ initialQuery, onClose, onAsk }: Props) {
           />
           {slow && <span className="spinner" />}
           <button type="button" className="close-btn" onClick={close} aria-label="关闭搜索">
-            Esc
+            关闭
           </button>
         </div>
 
@@ -177,9 +177,9 @@ export default function SearchPanel({ initialQuery, onClose, onAsk }: Props) {
             <div className="search-empty">
               <p>没有找到“{query.trim()}”相关的内容。</p>
               {site.features.agent && (
-                <button type="button" className="btn ghost" onClick={() => onAsk(query.trim())}>
+                <Button variant="neutral" type="button" className="btn ghost" onClick={() => onAsk(query.trim())}>
                   <SparklesIcon /> 向知识库提问
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -217,8 +217,7 @@ export default function SearchPanel({ initialQuery, onClose, onAsk }: Props) {
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </>
   );
 }
 

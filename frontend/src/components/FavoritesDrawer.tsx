@@ -1,3 +1,4 @@
+import { Button } from '@usememos/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../lib/app-context';
 import type { Favorite } from '../lib/types';
@@ -155,8 +156,7 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="overlay overlay--right" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label="我的收藏">
+    <div className="drawer">
         <header className="drawer-head">
           <div className="drawer-title">
             <BookmarkFilled />
@@ -180,7 +180,7 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="drawer-actions">
-          <button
+          <Button variant="neutral"
             type="button"
             className="btn ghost small"
             onClick={() => void copyForClipboard()}
@@ -188,16 +188,16 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
             title={`复制${scopeLabel}到剪贴板（压缩编码）`}
           >
             <ClipboardCopyIcon /> 复制
-          </button>
-          <button type="button" className="btn ghost small" onClick={() => void pasteFromClipboard()} title="从剪贴板读取压缩编码并导入">
+          </Button>
+          <Button variant="neutral" type="button" className="btn ghost small" onClick={() => void pasteFromClipboard()} title="从剪贴板读取压缩编码并导入">
             <ClipboardPasteIcon /> 粘贴
-          </button>
-          <button type="button" className="btn ghost small" onClick={exportAll} disabled={targets.length === 0} title={`导出${scopeLabel}为 JSON`}>
+          </Button>
+          <Button variant="neutral" type="button" className="btn ghost small" onClick={exportAll} disabled={targets.length === 0} title={`导出${scopeLabel}为 JSON`}>
             <DownloadIcon /> 导出 JSON
-          </button>
-          <button type="button" className="btn ghost small" onClick={() => fileRef.current?.click()}>
+          </Button>
+          <Button variant="neutral" type="button" className="btn ghost small" onClick={() => fileRef.current?.click()}>
             <UploadIcon /> 导入 JSON
-          </button>
+          </Button>
           <input
             ref={fileRef}
             type="file"
@@ -210,9 +210,9 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
           />
           <span className="spacer" />
           {selected.size > 0 && (
-            <button type="button" className="btn danger small" onClick={() => void removeSelected()}>
+            <Button variant="danger" type="button" className="btn danger small" onClick={() => void removeSelected()}>
               <TrashIcon /> 删除选中 ({selected.size})
-            </button>
+            </Button>
           )}
         </div>
 
@@ -268,7 +268,6 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
-      </aside>
     </div>
   );
 }

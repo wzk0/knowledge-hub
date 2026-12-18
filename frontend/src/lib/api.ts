@@ -39,7 +39,7 @@ export function apiBase(): string {
   return `${base}${prefix.replace(/^\/+/, '')}`;
 }
 
-/** Convert an app path (`s/ghis/doc.md`) into a browser href. */
+/** Convert an app path (`d/README.md`) into a browser href. */
 export function href(appPath: string): string {
   const clean = appPath.replace(/^\/+/, '');
   return `${basePath()}${clean}`;
