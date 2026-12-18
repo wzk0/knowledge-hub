@@ -5,6 +5,7 @@
  *   - internal link interception so navigation stays inside the SPA
  *   - jump/highlight for search hits and favorite relocation
  */
+import { exportButton } from './exportPng';
 import { navigate } from './router';
 
 interface EnhanceOptions {
@@ -17,6 +18,11 @@ const CHECK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" 
 
 export function enhanceArticle(article: HTMLElement, options: EnhanceOptions): () => void {
   addCopyButtons(article);
+  const buttons = [...article.querySelectorAll('table')].map((table, i) => {
+    const button = exportButton(table, '表格', i + 1);
+    (table.closest('.table-wrap') ?? table).before(button);
+    return button;
+  });
   const removeLinks = interceptInternalLinks(article, options.onInternalLink);
   let disposed = false;
   if (options.mermaid) {
@@ -29,6 +35,7 @@ export function enhanceArticle(article: HTMLElement, options: EnhanceOptions): (
   return () => {
     disposed = true;
     removeLinks();
+    buttons.forEach(button => button.remove());
     window.removeEventListener('kh:theme-applied', onTheme);
   };
 }
@@ -181,7 +188,7 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
         titleColor: '#1a1a1a',
         ...mindmapScale,
       };
-  for (const block of blocks) {
+  for (const [index, block] of blocks.entries()) {
     const source = decodeBase64(block.dataset.mermaid ?? '');
     if (!source.trim()) continue;
     const isMindmap = /^\s*mindmap\b/i.test(source);
@@ -197,7 +204,7 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
       });
       const id = `mermaid-${++renderSeq}`;
       const { svg } = await mermaid.render(id, source);
-      mountMermaidViewer(block, svg, isMindmap);
+      mountMermaidViewer(block, svg, isMindmap, index + 1);
     } catch (err) {
       block.classList.add('mermaid-error');
       const notice = document.createElement('p');
@@ -211,7 +218,7 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
 }
 
 /** Zoomable / pannable / fullscreen viewer around a rendered Mermaid SVG. */
-function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap = false): void {
+function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap: boolean, index: number): void {
   const viewer = document.createElement('div');
   viewer.className = 'mermaid-viewer';
 
@@ -238,6 +245,7 @@ function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap = f
 
   const svg = inner.querySelector('svg');
   if (!svg) return;
+  toolbar.querySelector('[data-act="fullscreen"]')?.before(exportButton(svg, isMindmap ? '思维导图' : '图表', index));
   svg.removeAttribute('style');
   svg.style.maxWidth = 'none';
   svg.style.height = 'auto';

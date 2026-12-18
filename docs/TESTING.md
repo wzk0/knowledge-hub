@@ -29,6 +29,7 @@ KH_E2E_ASK=1 node scripts/e2e.mjs                 # 额外跑一次真实 Agent 
 通过 Chrome DevTools Protocol 驱动真实页面，检查：
 
 - 文档正文、侧栏目录、TOC、代码复制按钮注入
+- 320px 手机宽度下检查收藏按钮单行布局。内置示例另验证表格、思维导图和流程图的 PNG 下载、文件头与尺寸。
 - `Ctrl+K` 打开搜索面板、输入出结果、`Esc` 关闭；关键词面板没有 Agent 标签页
 - 顶栏出现「提问」入口，`Ctrl+J`/点击打开 Agent 面板并显示可用状态
 - 选中正文出现悬浮「收藏」按钮 → 点击 → toast → IndexedDB 计数 ≥1

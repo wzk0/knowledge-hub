@@ -606,8 +606,23 @@ kbd {
   color: var(--accent);
 }
 
+.doc-body .export-png {
+  display: flex;
+  margin: 1em 0 4px auto;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.mermaid-toolbar .export-png { margin: 0 0 0 auto; }
+.mermaid-toolbar { flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .mermaid-hint { display: none; }
+  .mermaid-toolbar button { padding-inline: 5px; min-height: 36px; }
+  .doc-body .export-png { min-height: 36px; }
+}
+@media print { .doc-body .export-png { display: none; } }
+
 .table-wrap {
-  margin: 1.15em 0;
+  margin: 0 0 1.15em;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);

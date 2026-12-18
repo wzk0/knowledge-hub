@@ -253,7 +253,25 @@ async function main() {
       btn.querySelector(':scope > svg + .mu-button-label')?.scrollWidth <= btn.querySelector('.mu-button-label').clientWidth);
   })()`));
 
-  // --- export --------------------------------------------------------------
+  // The bundled guide contains both Mermaid viewers and a Markdown table.
+  if (DOC_PATH === '/d/README.md' &&
+      (await fetch(BASE + '/api/v1/tree').then(r => r.json())).docs.some(doc => doc.path === 'Authoring/02-图表与公式.md')) {
+    await client.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: PROFILE });
+    await client.send('Page.navigate', { url: BASE + '/d/Authoring/02-图表与公式.md' }, sessionId);
+    check('export actions on table, flowchart and mind map', await waitFor(`document.querySelectorAll('.export-png').length === 3`));
+    await client.evaluate(`document.querySelectorAll('[data-act="in"]').forEach(btn => btn.click());
+      document.querySelectorAll('.export-png').forEach(btn => btn.click())`, sessionId);
+    let files = [];
+    for (let i = 0; i < 50; i++) {
+      files = (await fsp.readdir(PROFILE)).filter(name => name.endsWith('.png'));
+      if (files.length === 3) break;
+      await sleep(100);
+    }
+    const images = await Promise.all(files.map(name => fsp.readFile(PROFILE + '/' + name)));
+    check('three PNG downloads with valid dimensions', images.length === 3 && images.every(img =>
+      img.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && img.readUInt32BE(16) > 100 && img.readUInt32BE(20) > 100));
+  }
+
   await client.send('Target.closeTarget', { targetId });
   ws.close();
   chrome.kill('SIGKILL');
