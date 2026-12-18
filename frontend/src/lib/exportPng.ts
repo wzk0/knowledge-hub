@@ -99,19 +99,23 @@ export function exportButton(source: HTMLTableElement | SVGSVGElement, kind: str
   button.className = `export-png ${buttonClasses({ variant: 'ghost', size: 'sm' })}`;
   button.title = `将完整${kind}导出为 PNG 图片`;
   button.setAttribute('aria-label', `导出${kind}图片`);
-  button.textContent = '导出图片';
+  button.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>';
+  const label = document.createElement('span');
+  label.setAttribute('aria-live', 'polite');
+  label.textContent = '导出图片';
+  button.append(label);
   button.addEventListener('click', async () => {
     button.disabled = true;
-    button.textContent = '导出中…';
+    label.textContent = '导出中…';
     try {
       const title = source.closest('.doc-card')?.querySelector('.doc-title')?.textContent || '文档';
       await exportPng(source, `${title.slice(0, 48)}-${kind}-${index}`);
-      button.textContent = '已导出';
+      label.textContent = '已导出';
     } catch {
-      button.textContent = '导出失败';
+      label.textContent = '导出失败';
     } finally {
       setTimeout(() => {
-        button.textContent = '导出图片';
+        label.textContent = '导出图片';
         button.disabled = false;
       }, 1600);
     }

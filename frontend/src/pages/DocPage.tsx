@@ -151,7 +151,7 @@ export default function DocPage({ path }: { path: string }) {
     const previous = list[index - 1];
     return !previous || normalize(crumb.name) !== normalize(previous.name);
   });
-  const showToc = site.ui.showToc && doc.toc.length > 1;
+  const showToc = site.ui.showToc && doc.toc.filter(entry => entry.depth >= 2 && entry.depth <= site.ui.tocDepth && entry.text).length > 1;
 
   const smooth = site.ui.smoothScroll && site.ui.animations && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stale = loadedPath.current !== path;

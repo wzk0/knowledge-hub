@@ -1,3 +1,5 @@
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { useRail } from '../lib/useRail';
 import { createPortal } from 'react-dom';
 import { Button, Drawer } from '@usememos/ui';
 import { ListIcon } from './Icons';
@@ -20,6 +22,7 @@ interface TocProps {
  * follows the active entry once scrolling has settled.
  */
 export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocProps) {
+  const { collapsed, toggle } = useRail('right');
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setSlot(document.getElementById('outline-slot')), []);
   const [open, setOpen] = useState(false);
@@ -48,7 +51,7 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
     if (!link) return;
     const asideRect = aside.getBoundingClientRect();
     const linkRect = link.getBoundingClientRect();
-    const margin = 24;
+    const margin = 42;
     if (linkRect.top >= asideRect.top + margin && linkRect.bottom <= asideRect.bottom - margin) return;
     const target = aside.scrollTop + (linkRect.top - asideRect.top) - asideRect.height / 2 + linkRect.height / 2;
     aside.scrollTo({ top: Math.max(0, target), behavior });
@@ -195,10 +198,19 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
 
   return (
     <>
-      <aside className="toc" aria-label="本页目录" ref={asideRef}>
-        <div className="toc-title">本页目录</div>
+      <aside id="page-rail" className="toc" aria-label="本页目录" data-closed={collapsed} ref={asideRef}>
+        <div className="toc-title">
+          本页目录
+          <Button variant="ghost" icon={<PanelRightClose />} aria-label="收起本页目录" title="收起本页目录"
+            aria-controls="page-rail" aria-expanded={!collapsed} onClick={toggle} />
+        </div>
         {links(false)}
       </aside>
+      {collapsed && slot && createPortal(
+        <Button variant="ghost" className="restore-outline" icon={<PanelRightOpen />} aria-label="展开本页目录"
+          title="展开本页目录" aria-controls="page-rail" aria-expanded={false} onClick={toggle} />,
+        slot,
+      )}
       <Drawer.Root side="bottom" open={open} onOpenChange={setOpen} onOpenChangeComplete={shown => {
         if (!shown && target.current) {
           jump(target.current);

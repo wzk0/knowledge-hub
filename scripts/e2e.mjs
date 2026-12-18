@@ -112,6 +112,17 @@ async function main() {
   check('TOC rendered', await client.evaluate(`document.querySelectorAll('.toc li').length > 0`, sessionId));
   check('copy button injected', await waitFor(`!!document.querySelector('.code-copy')`));
 
+  await client.send('Emulation.setDeviceMetricsOverride', { width: 1320, height: 800, mobile: false, deviceScaleFactor: 1 }, sessionId);
+  await waitFor(`!!document.querySelector('[aria-label="收起文档目录"]')`);
+  const toggleRail = label => client.evaluate(`document.querySelector('[aria-label="${label}"]').click()`, sessionId);
+  await toggleRail('收起文档目录');
+  check('left tree closes independently', await waitFor(`document.querySelector('#document-rail').inert && document.querySelector('#page-rail').dataset.closed === 'false'`));
+  await toggleRail('收起本页目录');
+  check('both rails collapse', await waitFor(`getComputedStyle(document.querySelector('#page-rail')).visibility === 'hidden' && document.querySelector('#document-rail').inert`));
+  await toggleRail('展开文档目录');
+  await toggleRail('展开本页目录');
+  check('both rails reopen', await waitFor(`!document.querySelector('#document-rail').inert && document.querySelector('#page-rail').dataset.closed === 'false'`));
+
   // --- global search panel -------------------------------------------------
   await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`, sessionId);
   check('search panel opens with Ctrl+K', await waitFor(`!!document.querySelector('.search-panel')`));
@@ -259,6 +270,8 @@ async function main() {
     await client.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: PROFILE });
     await client.send('Page.navigate', { url: BASE + '/d/Authoring/02-图表与公式.md' }, sessionId);
     check('export actions on table, flowchart and mind map', await waitFor(`document.querySelectorAll('.export-png').length === 3`));
+    check('export controls stay inside their frames', await client.evaluate(`document.querySelectorAll('.table-frame > .media-toolbar .export-png, .mermaid-viewer > .media-toolbar .export-png').length === 3 &&
+      [...document.querySelectorAll('.media-toolbar')].every(el => el.scrollWidth <= el.clientWidth)`, sessionId));
     await client.evaluate(`document.querySelectorAll('[data-act="in"]').forEach(btn => btn.click());
       document.querySelectorAll('.export-png').forEach(btn => btn.click())`, sessionId);
     let files = [];

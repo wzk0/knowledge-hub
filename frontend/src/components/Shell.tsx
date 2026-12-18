@@ -1,5 +1,6 @@
 import { Button, Drawer } from '@usememos/ui';
-import { Library, PanelsTopLeft } from 'lucide-react';
+import { useRail } from '../lib/useRail';
+import { Library, PanelsTopLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import SidebarResizeHandle from '../memos/SidebarResizeHandle';
 import useSidebarWidth from '../memos/useSidebarWidth';
 import { sidebarSurfaceVariants } from '../memos/sidebar-layout';
@@ -65,6 +66,7 @@ export default function Shell({ route, children }: { route: Route; children: Rea
     setNavOpen(false);
   };
 
+  const { collapsed, toggle } = useRail('left');
   const shell = useRef<HTMLDivElement>(null);
   const { width, minWidth, maxWidth, setWidth } = useSidebarWidth();
   const [mobile, setMobile] = useState(() => matchMedia('(max-width: 767px)').matches);
@@ -94,7 +96,10 @@ export default function Shell({ route, children }: { route: Route; children: Rea
     <aside className="side mu-compact flex h-full w-full select-none flex-col bg-mu-canvas text-mu-text-secondary" aria-label="导航">
       <div className="flex h-13 shrink-0 items-center justify-between gap-2 px-3">
         {brand}
-        {mobile && <Button variant="ghost" icon={<CloseIcon />} aria-label="关闭目录" onClick={() => setNavOpen(false)} />}
+        {mobile
+          ? <Button variant="ghost" icon={<CloseIcon />} aria-label="关闭目录" onClick={() => setNavOpen(false)} />
+          : <Button variant="ghost" icon={<PanelLeftClose />} aria-label="收起文档目录" title="收起文档目录"
+              aria-controls="document-rail" aria-expanded={!collapsed} onClick={toggle} />}
       </div>
       <div className="flex items-center justify-between gap-1 px-3">
         <button type="button" className={`${sidebarSurfaceVariants({ role: 'navPill' })} ${sidebarRowStateClasses(currentPath ? 'idle' : 'current')} gap-1`} onClick={goHome}>
@@ -112,7 +117,7 @@ export default function Shell({ route, children }: { route: Route; children: Rea
   );
 
   return (
-    <div ref={shell} className="shell" style={{ '--app-sidebar-width': width + 'px' } as CSSProperties}>
+    <div ref={shell} className="shell" data-left-closed={collapsed} style={{ '--app-sidebar-width': width + 'px' } as CSSProperties}>
       {mobile ? (
         <Drawer.Root side="start" open={navOpen} onOpenChange={setNavOpen}>
           <Drawer.Popup variant="bare" closeLabel="关闭目录" className="w-72 max-w-[calc(100%-2rem)]">
@@ -121,13 +126,17 @@ export default function Shell({ route, children }: { route: Route; children: Rea
           </Drawer.Popup>
         </Drawer.Root>
       ) : (
-        <div className="sticky top-0 h-dvh border-e border-mu-line/70">
+        <div id="document-rail" inert={collapsed} className="sticky top-0 h-dvh border-e border-mu-line/70">
           {sidebar}
           <SidebarResizeHandle width={width} minWidth={minWidth} maxWidth={maxWidth} onWidthChange={setWidth} targetRef={shell} />
         </div>
       )}
       <div className="shell-main">
         <header className="topbar sticky top-0 z-20 flex w-full items-center gap-1 border-b border-mu-line/70 bg-mu-canvas/90 px-2 backdrop-blur-md">
+          {!mobile && collapsed && (
+            <Button variant="ghost" icon={<PanelLeftOpen />} aria-label="展开文档目录" title="展开文档目录"
+              aria-controls="document-rail" aria-expanded={false} onClick={toggle} />
+          )}
           {mobile && <>
             <Button variant="ghost" icon={<MenuIcon />} aria-label="打开目录" onClick={() => setNavOpen(true)} />
             {brand}

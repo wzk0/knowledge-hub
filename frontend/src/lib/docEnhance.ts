@@ -18,24 +18,38 @@ const CHECK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" 
 
 export function enhanceArticle(article: HTMLElement, options: EnhanceOptions): () => void {
   addCopyButtons(article);
-  const buttons = [...article.querySelectorAll('table')].map((table, i) => {
-    const button = exportButton(table, '表格', i + 1);
-    (table.closest('.table-wrap') ?? table).before(button);
-    return button;
+  const tables = [...article.querySelectorAll('table')].map((table, i) => {
+    const frame = document.createElement('div');
+    frame.className = 'table-frame';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'media-toolbar';
+    const label = document.createElement('span');
+    label.className = 'media-label';
+    label.textContent = '表格';
+    const count = document.createElement('span');
+    count.className = 'table-count';
+    count.textContent = `${table.rows.length - (table.tHead?.rows.length ?? 0)} 行 · ${table.rows[0]?.cells.length ?? 0} 列`;
+    toolbar.append(label, count, exportButton(table, '表格', i + 1));
+    const scroll = table.closest('.table-wrap') ?? table;
+    scroll.before(frame);
+    frame.append(toolbar, scroll);
+    return () => frame.replaceWith(scroll);
   });
   const removeLinks = interceptInternalLinks(article, options.onInternalLink);
-  let disposed = false;
-  if (options.mermaid) {
-    void renderMermaid(article);
-  }
+  let rendering = new AbortController();
   const onTheme = () => {
-    if (!disposed) void renderMermaid(article);
+    if (!options.mermaid) return;
+    rendering.abort();
+    rendering = new AbortController();
+    void renderMermaid(article, rendering.signal);
   };
+  onTheme();
   window.addEventListener('kh:theme-applied', onTheme);
   return () => {
-    disposed = true;
+    rendering.abort();
+    if (article.querySelector('.mermaid-fullscreen')) document.body.classList.remove('mermaid-lock');
     removeLinks();
-    buttons.forEach(button => button.remove());
+    tables.reverse().forEach(unwrap => unwrap());
     window.removeEventListener('kh:theme-applied', onTheme);
   };
 }
@@ -123,7 +137,7 @@ function decodeBase64(value: string): string {
   }
 }
 
-export async function renderMermaid(article: HTMLElement): Promise<void> {
+async function renderMermaid(article: HTMLElement, signal: AbortSignal): Promise<void> {
   const blocks = [...article.querySelectorAll<HTMLElement>('[data-mermaid]')];
   if (blocks.length === 0) return;
   const mermaid = await loadMermaid();
@@ -189,6 +203,7 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
         ...mindmapScale,
       };
   for (const [index, block] of blocks.entries()) {
+    if (signal.aborted) return;
     const source = decodeBase64(block.dataset.mermaid ?? '');
     if (!source.trim()) continue;
     const isMindmap = /^\s*mindmap\b/i.test(source);
@@ -204,8 +219,10 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
       });
       const id = `mermaid-${++renderSeq}`;
       const { svg } = await mermaid.render(id, source);
-      mountMermaidViewer(block, svg, isMindmap, index + 1);
+      if (signal.aborted) return;
+      mountMermaidViewer(block, svg, isMindmap, index + 1, signal);
     } catch (err) {
+      if (signal.aborted) return;
       block.classList.add('mermaid-error');
       const notice = document.createElement('p');
       notice.className = 'mermaid-error-note';
@@ -218,22 +235,23 @@ export async function renderMermaid(article: HTMLElement): Promise<void> {
 }
 
 /** Zoomable / pannable / fullscreen viewer around a rendered Mermaid SVG. */
-function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap: boolean, index: number): void {
+function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap: boolean, index: number, signal: AbortSignal): void {
   const viewer = document.createElement('div');
   viewer.className = 'mermaid-viewer';
 
   const toolbar = document.createElement('div');
-  toolbar.className = 'mermaid-toolbar';
+  toolbar.className = 'media-toolbar mermaid-toolbar';
   toolbar.innerHTML = `
+    <span class="media-label">${isMindmap ? '思维导图' : '图表'}</span>
     <button type="button" data-act="out" aria-label="缩小">−</button>
     <span class="mermaid-zoom-label">100%</span>
     <button type="button" data-act="in" aria-label="放大">+</button>
     <button type="button" data-act="fit" class="mermaid-text-btn">适应宽度</button>
-    <span class="mermaid-hint">拖拽平移 · Ctrl/⌘+滚轮缩放</span>
     <button type="button" data-act="fullscreen" aria-label="全屏" title="全屏">⛶</button>
   `;
   const canvas = document.createElement('div');
   canvas.className = 'mermaid-canvas';
+  canvas.title = '拖拽平移 · Ctrl/⌘+滚轮缩放';
   const inner = document.createElement('div');
   inner.className = 'mermaid-inner';
   inner.innerHTML = svgMarkup;
@@ -245,7 +263,7 @@ function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap: bo
 
   const svg = inner.querySelector('svg');
   if (!svg) return;
-  toolbar.querySelector('[data-act="fullscreen"]')?.before(exportButton(svg, isMindmap ? '思维导图' : '图表', index));
+  toolbar.append(exportButton(svg, isMindmap ? '思维导图' : '图表', index));
   svg.removeAttribute('style');
   svg.style.maxWidth = 'none';
   svg.style.height = 'auto';
@@ -268,12 +286,14 @@ function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap: bo
   })();
 
   let zoom = 1;
+  let sizing: 'initial' | 'fit' | 'manual' = 'initial';
   const fit = () => {
     const available = Math.max(240, canvas.clientWidth - 24);
     return Math.min(1, Math.max(0.2, available / natural.width));
   };
 
   const apply = (next: number, anchor?: { x: number; y: number }) => {
+    sizing = 'manual';
     const clamped = Math.min(4, Math.max(0.15, next));
     if (Math.abs(clamped - zoom) < 0.001) return;
     const before = anchor ?? { x: canvas.scrollLeft + canvas.clientWidth / 2, y: canvas.scrollTop + canvas.clientHeight / 2 };
@@ -298,21 +318,28 @@ function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap: bo
   };
 
   const reset = () => {
-    zoom = fit();
-    inner.style.width = `${natural.width * zoom}px`;
-    svg.setAttribute('width', String(natural.width * zoom));
-    svg.setAttribute('height', String(natural.height * zoom));
-    label.textContent = `${Math.round(zoom * 100)}%`;
+    sizing = 'fit';
+    applyZoom(fit());
     canvas.scrollLeft = 0;
     canvas.scrollTop = 0;
   };
 
   // Flowcharts start fitted (never below 60%); mindmaps start at 100% so the
   // labels stay crisp and the reader pans instead of reading a shrunken map.
-  requestAnimationFrame(() => {
+  // A rail opening or closing changes the reading width without a window resize.
+  // Follow that width until the reader takes manual control of the zoom.
+  let lastWidth = 0;
+  const resize = new ResizeObserver(() => {
+    if (!canvas.clientWidth || canvas.clientWidth === lastWidth) return;
+    lastWidth = canvas.clientWidth;
+    if (sizing === 'manual') return;
+    if (sizing === 'fit') return reset();
     applyZoom(isMindmap ? 1 : initialZoom());
     canvas.scrollLeft = Math.max(0, (natural.width * zoom - canvas.clientWidth) / 2);
   });
+
+  resize.observe(canvas);
+  signal.addEventListener('abort', () => resize.disconnect(), { once: true });
 
   toolbar.addEventListener('click', (event) => {
     const act = (event.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
@@ -368,7 +395,7 @@ function mountMermaidViewer(block: HTMLElement, svgMarkup: string, isMindmap: bo
       document.body.classList.remove('mermaid-lock');
     }
   };
-  window.addEventListener('keydown', onKey);
+  window.addEventListener('keydown', onKey, { signal });
 }
 
 /* ------------------------------------------------------------------ */
