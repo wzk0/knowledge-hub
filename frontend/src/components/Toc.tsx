@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { Button, Drawer } from '@usememos/ui';
 import { ListIcon } from './Icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,6 +20,8 @@ interface TocProps {
  * follows the active entry once scrolling has settled.
  */
 export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocProps) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById('outline-slot')), []);
   const [open, setOpen] = useState(false);
   const target = useRef<TocEntry | null>(null);
   const visible = entries.filter((entry) => entry.depth >= minDepth && entry.depth <= depth && entry.text);
@@ -202,7 +205,10 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
           target.current = null;
         }
       }}>
-        <Drawer.Trigger render={<Button className="outline-trigger" icon={<ListIcon />} aria-label="本页目录" />} />
+        {slot && createPortal(
+          <Drawer.Trigger render={<Button variant="ghost" className="outline-trigger" icon={<ListIcon />} aria-label="本页目录" />} />,
+          slot,
+        )}
         <Drawer.Popup closeLabel="关闭目录">
           <Drawer.Title>本页目录</Drawer.Title>
           <nav className="toc mobile-outline">{links(true)}</nav>

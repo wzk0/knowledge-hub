@@ -141,10 +141,12 @@ function Node(props: {
         aria-expanded={leaf ? undefined : expanded}
         onMouseEnter={preload} onFocus={preload}
         onClick={() => leaf ? onOpen(leaf.path) : onToggle(node.path)}>
+        <span className="flex w-3 shrink-0 items-center justify-center" aria-hidden="true">
+          {!leaf && <ChevronRight className={`mu-icon-sm transition-transform ${expanded ? 'rotate-90' : ''}`} />}
+        </span>
         <SidebarRowIconSlot icon={Icon} />
         <span data-sidebar-label className="min-w-0 flex-1 truncate text-start">{node.title}</span>
         {node.childCount != null && <span className={SIDEBAR_ROW_COUNT_RAIL_CLASSES}>{node.childCount}</span>}
-        {!leaf && <ChevronRight className={`mu-icon-sm transition-transform ${expanded ? 'rotate-90' : ''}`} />}
       </button>
       {!leaf && expanded && (
         <div className="side-children flex flex-col gap-0.5">

@@ -180,23 +180,23 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="drawer-actions">
-          <Button variant="neutral"
+          <Button icon={<ClipboardCopyIcon />} variant="neutral"
             type="button"
             className="btn ghost small"
             onClick={() => void copyForClipboard()}
             disabled={targets.length === 0}
             title={`复制${scopeLabel}到剪贴板（压缩编码）`}
           >
-            <ClipboardCopyIcon /> 复制
+            复制
           </Button>
-          <Button variant="neutral" type="button" className="btn ghost small" onClick={() => void pasteFromClipboard()} title="从剪贴板读取压缩编码并导入">
-            <ClipboardPasteIcon /> 粘贴
+          <Button icon={<ClipboardPasteIcon />} variant="neutral" type="button" className="btn ghost small" onClick={() => void pasteFromClipboard()} title="从剪贴板读取压缩编码并导入">
+            粘贴
           </Button>
-          <Button variant="neutral" type="button" className="btn ghost small" onClick={exportAll} disabled={targets.length === 0} title={`导出${scopeLabel}为 JSON`}>
-            <DownloadIcon /> 导出 JSON
+          <Button icon={<DownloadIcon />} variant="neutral" type="button" className="btn ghost small" aria-label="导出 JSON" onClick={exportAll} disabled={targets.length === 0} title={`导出${scopeLabel}为 JSON`}>
+            导出
           </Button>
-          <Button variant="neutral" type="button" className="btn ghost small" onClick={() => fileRef.current?.click()}>
-            <UploadIcon /> 导入 JSON
+          <Button icon={<UploadIcon />} variant="neutral" type="button" className="btn ghost small" title="导入 JSON" aria-label="导入 JSON" onClick={() => fileRef.current?.click()}>
+            导入
           </Button>
           <input
             ref={fileRef}
@@ -208,10 +208,9 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
               if (file) void importFile(file);
             }}
           />
-          <span className="spacer" />
           {selected.size > 0 && (
-            <Button variant="danger" type="button" className="btn danger small" onClick={() => void removeSelected()}>
-              <TrashIcon /> 删除选中 ({selected.size})
+            <Button icon={<TrashIcon />} variant="danger" type="button" className="btn danger small" onClick={() => void removeSelected()}>
+              删除选中 ({selected.size})
             </Button>
           )}
         </div>

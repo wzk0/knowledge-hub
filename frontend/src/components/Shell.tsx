@@ -84,9 +84,10 @@ export default function Shell({ route, children }: { route: Route; children: Rea
   );
   const actions = (
     <nav className="topbar-actions flex items-center gap-1" aria-label="快捷操作">
-      {site.features.agent && <Button variant="ghost" icon={<SparklesIcon />} aria-label="向知识库提问" title="向知识库提问" onClick={() => openAsk()} />}
-      {site.features.favorites && <Button variant="ghost" icon={<BookmarkIcon />} aria-label="我的收藏" title={`我的收藏（${count}）`} onClick={openFavorites} />}
       {site.features.search && <Button variant="ghost" icon={<SearchIcon />} aria-label="搜索" title="搜索" onClick={() => openSearch()} />}
+      {site.features.agent && <Button variant="ghost" icon={<SparklesIcon />} aria-label="向知识库提问" title="向知识库提问" onClick={() => openAsk()} />}
+      {site.features.favorites && <Button variant="ghost" className="favorite-trigger" icon={<BookmarkIcon />} data-count={count ? (count > 99 ? "99+" : count) : undefined} aria-label="我的收藏" title={`我的收藏（${count}）`} onClick={openFavorites} />}
+      {site.app.theme.allowSwitch && <Button variant="ghost" icon={<ThemeIcon />} aria-label="切换主题" title="切换主题" onClick={cycleTheme} />}
     </nav>
   );
   const sidebar = (
@@ -99,7 +100,6 @@ export default function Shell({ route, children }: { route: Route; children: Rea
         <button type="button" className={`${sidebarSurfaceVariants({ role: 'navPill' })} ${sidebarRowStateClasses(currentPath ? 'idle' : 'current')} gap-1`} onClick={goHome}>
           <Library className="mu-icon" /><span className="mu-label-sm">首页</span>
         </button>
-        {!mobile && actions}
       </div>
       <div className="mx-3 mt-2 border-t border-mu-line/70" />
       <div className="min-h-0 grow overflow-y-auto overscroll-contain px-3 py-3">
@@ -107,7 +107,6 @@ export default function Shell({ route, children }: { route: Route; children: Rea
       </div>
       <div className="side-foot flex items-center justify-between gap-2 px-5 py-3 mu-caption">
         <span>{tree?.docs.length ?? site.stats?.docs ?? 0} 篇文档</span>
-        {site.app.theme.allowSwitch && <Button variant="ghost" icon={<ThemeIcon />} aria-label="切换主题" title="切换主题" onClick={cycleTheme} />}
       </div>
     </aside>
   );
@@ -128,11 +127,16 @@ export default function Shell({ route, children }: { route: Route; children: Rea
         </div>
       )}
       <div className="shell-main">
-        {mobile && <header className="topbar sticky top-0 z-20 flex w-full items-center gap-1 border-b border-mu-line/70 bg-mu-canvas/90 px-2 backdrop-blur-md">
-          <Button variant="ghost" icon={<MenuIcon />} aria-label="打开目录" onClick={() => setNavOpen(true)} />
-          {brand}
-          <div className="ms-auto">{actions}</div>
-        </header>}
+        <header className="topbar sticky top-0 z-20 flex w-full items-center gap-1 border-b border-mu-line/70 bg-mu-canvas/90 px-2 backdrop-blur-md">
+          {mobile && <>
+            <Button variant="ghost" icon={<MenuIcon />} aria-label="打开目录" onClick={() => setNavOpen(true)} />
+            {brand}
+          </>}
+          <div className="ms-auto flex items-center gap-1">
+            <div id="outline-slot" />
+            {actions}
+          </div>
+        </header>
         <main className="content">{children}</main>
 
         {site.app.footer.enabled && (
