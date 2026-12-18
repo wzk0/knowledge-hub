@@ -1,3 +1,4 @@
+import ClearInput from './ClearInput';
 import { Button } from '@usememos/ui';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, startTransition } from 'react';
 import { ApiError, api, encodePath } from '../lib/api';
@@ -6,7 +7,7 @@ import { navigate } from '../lib/router';
 import { useSite } from '../lib/app-context';
 import type { SearchHit, SearchResponse } from '../lib/types';
 import { loadRecent } from '../lib/recent';
-import { ArrowRight, ClockIcon, SearchIcon, SparklesIcon } from './Icons';
+import { CloseIcon, ArrowRight, ClockIcon, SearchIcon, SparklesIcon } from './Icons';
 
 interface Props {
   initialQuery: string;
@@ -101,6 +102,7 @@ export default function SearchPanel({ initialQuery, onClose, onAsk }: Props) {
   );
 
   const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setSelected((value) => Math.min(value + 1, Math.max(0, hits.length - 1)));
@@ -135,9 +137,15 @@ export default function SearchPanel({ initialQuery, onClose, onAsk }: Props) {
             autoComplete="off"
           />
           {slow && <span className="spinner" />}
-          <button type="button" className="close-btn" onClick={close} aria-label="关闭搜索">
-            关闭
-          </button>
+          {query && <ClearInput label="清除搜索内容" onClear={() => {
+            abortRef.current?.abort();
+            setQuery('');
+            setResults(null);
+            setError(null);
+            inputRef.current?.focus();
+          }} />}
+          <Button variant="ghost" icon={<CloseIcon />} onClick={close} aria-label="关闭搜索" />
+
         </div>
 
         <div className="search-body" ref={listRef}>
@@ -177,8 +185,8 @@ export default function SearchPanel({ initialQuery, onClose, onAsk }: Props) {
             <div className="search-empty">
               <p>没有找到“{query.trim()}”相关的内容。</p>
               {site.features.agent && (
-                <Button variant="neutral" type="button" className="btn ghost" onClick={() => onAsk(query.trim())}>
-                  <SparklesIcon /> 向知识库提问
+                <Button icon={<SparklesIcon />} variant="neutral" type="button" className="btn ghost" onClick={() => onAsk(query.trim())}>
+                  向知识库提问
                 </Button>
               )}
             </div>

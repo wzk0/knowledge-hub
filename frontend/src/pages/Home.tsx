@@ -1,7 +1,8 @@
+import ClearInput from '../components/ClearInput';
 import { Button, Badge } from '@usememos/ui';
 import { MEMO_CARD_BASE_CLASSES, MEMO_TIME_CONTROL_CLASSES } from '../memos/constants';
 import { Folder, Library } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, href } from '../lib/api';
 import { navigate } from '../lib/router';
 import { useApp, useSite } from '../lib/app-context';
@@ -11,6 +12,7 @@ import { SearchIcon, SparklesIcon } from '../components/Icons';
 export default function Home() {
   const site = useSite();
   const { openSearch, openAsk } = useApp();
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<RecentDoc[]>([]);
   const [tags, setTags] = useState<TagCount[]>([]);
@@ -57,8 +59,14 @@ export default function Home() {
           event.preventDefault();
           (site.features.search ? openSearch : openAsk)(query.trim());
         }}>
-          <input aria-label="查询知识库" value={query} onChange={event => setQuery(event.target.value)}
-            placeholder={site.features.search ? '搜索标题、正文或标签…' : '向知识库提问…'} />
+          <div className="text-field">
+            <input ref={input} aria-label="查询知识库" value={query} onChange={event => setQuery(event.target.value)}
+              placeholder={site.features.search ? '搜索标题、正文或标签…' : '向知识库提问…'} />
+            {query && <ClearInput label="清除查询内容" onClear={() => {
+              setQuery('');
+              input.current?.focus();
+            }} />}
+          </div>
           <div className="flex w-full items-center gap-2">
             {site.ui.showStatistics && <span className="mu-caption text-mu-text-secondary">{docs} 篇文档</span>}
             <span className="grow" />

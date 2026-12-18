@@ -1,4 +1,5 @@
-import { Button, Dialog } from "@usememos/ui";
+import ClearInput from './ClearInput';
+import { Button, Dialog } from '@usememos/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../lib/api';
 import { loadAskSnapshot, patchAskSnapshot } from '../lib/askStore';
@@ -206,26 +207,30 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
               </span>
             </div>
           </div>
-          <button type="button" className="icon-btn" onClick={close} aria-label="关闭提问面板">
-            <CloseIcon />
-          </button>
+          <Button variant="ghost" icon={<CloseIcon />} onClick={close} aria-label="关闭提问面板" />
         </header>
 
         <div className="ask-input">
-          <textarea
-            ref={areaRef}
-            value={question}
-            rows={2}
-            placeholder="如何在更换浏览器后恢复收藏？"
-            onChange={(event) => setQuestion(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                void ask();
-              }
-            }}
-            aria-label="你的问题"
-          />
+          <div className="text-field">
+            <textarea
+              ref={areaRef}
+              value={question}
+              rows={2}
+              placeholder="向知识库提问"
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  void ask();
+                }
+              }}
+              aria-label="你的问题"
+            />
+            {question && <ClearInput label="清除问题" onClear={() => {
+              setQuestion('');
+              areaRef.current?.focus();
+            }} />}
+          </div>
           <div className="ask-controls">
             <span className="muted small">Enter 发送 · Shift+Enter 换行</span>
             <span className="spacer" />
@@ -234,8 +239,8 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
                 取消（{elapsed}s）
               </Button>
             ) : (
-              <Button variant="primary" type="button" className="btn primary small" onClick={() => void ask()} disabled={!canAsk}>
-                <SparklesIcon /> 提问
+              <Button icon={<SparklesIcon />} variant="primary" type="button" className="btn primary small" onClick={() => void ask()} disabled={!canAsk}>
+                提问
               </Button>
             )}
           </div>
@@ -259,8 +264,8 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
                 <strong>Agent 当前不可用</strong>
                 <p>{health?.reason ?? '请检查服务器上的 pi 可执行文件与模型配置。'}</p>
                 <p className="muted small">仍可用关键词搜索：</p>
-                <Button variant="neutral" type="button" className="btn ghost small" onClick={() => onSearch(question.trim())}>
-                  <SearchIcon /> 改用关键词搜索
+                <Button icon={<SearchIcon />} variant="neutral" type="button" className="btn ghost small" onClick={() => onSearch(question.trim())}>
+                  改用关键词搜索
                 </Button>
               </div>
             </div>
@@ -343,8 +348,8 @@ function AskResultView({
           <div>
             <strong>{label}</strong>
             <p>{result.message ?? '智能检索暂不可用，以下是普通搜索结果。'}</p>
-            <Button variant="neutral" type="button" className="btn ghost small" onClick={() => onSearch(result.fallback?.query ?? '')}>
-              <SearchIcon /> 改用关键词搜索
+            <Button icon={<SearchIcon />} variant="neutral" type="button" className="btn ghost small" onClick={() => onSearch(result.fallback?.query ?? '')}>
+              改用关键词搜索
             </Button>
           </div>
         </div>
