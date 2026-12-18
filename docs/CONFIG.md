@@ -40,9 +40,9 @@ node backend/dist/cli.js config:check
 
 ```yaml
 space:
-  name: "GHIS 医院信息系统实施知识库"
-  description: "医院信息系统实施记录"
-  root: "/home/you/ghis_know"     # 内容根目录，可指向任意已存在的 Markdown 目录
+  name: "Knowledge Hub 使用指南"
+  description: "从检索与收藏到内容维护"
+  root: "./knowledge"     # 内容根目录，可指向任意已存在的 Markdown 目录
   default_document: "README.md"
   exclude:
     dirs: [".git", ".venv", "tools", "attachments"]

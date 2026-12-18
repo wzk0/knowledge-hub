@@ -155,7 +155,7 @@ export function sha256(input: string | Buffer): string {
   return createHash('sha256').update(input).digest('hex');
 }
 
-/** Strip extension for display titles: `HIS/收费流程.md` → `收费流程`. */
+/** Strip extension for display titles: `Guide/搜索.md` → `搜索`. */
 export function titleFromPath(rel: string): string {
   const base = path.posix.basename(rel);
   const dot = base.lastIndexOf('.');

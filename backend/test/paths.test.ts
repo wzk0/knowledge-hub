@@ -50,14 +50,14 @@ test('symlinks are rejected when they escape the root', async () => {
 });
 
 test('slugify is github compatible and keeps CJK', () => {
-  assert.equal(slugify('门诊收费流程'), '门诊收费流程');
-  assert.equal(slugify('1. 提示"处方已收费"'), '1-提示处方已收费');
+  assert.equal(slugify('全文搜索'), '全文搜索');
+  assert.equal(slugify('1. 提示"文档已索引"'), '1-提示文档已索引');
   assert.equal(slugify('Hello, World!'), 'hello-world');
   assert.match(slugify('***'), /^section-[0-9a-f]{8}$/);
 });
 
 test('title and order helpers', () => {
-  assert.equal(titleFromPath('HIS/01-门诊收费流程.md'), '门诊收费流程');
+  assert.equal(titleFromPath('Guide/01-全文搜索.md'), '全文搜索');
   assert.equal(titleFromPath('README.md'), 'README');
   assert.ok(orderKey('README.md') < orderKey('01-a.md'));
   assert.ok(orderKey('02-b.md') < orderKey('10-c.md'));

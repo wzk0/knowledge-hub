@@ -547,8 +547,7 @@ function statSyncSafe(abs: string): import('node:fs').Stats | null {
 }
 
 /**
- * Canonical document URL (SPA route): `<base>s/<space>/<relative path>`.
- * Example: `/s/ghis/HIS/01-%E9%97%A8%E8%AF%8A...md#%E5%B8%B8%E8%A7%81%E5%BC%82%E5%B8%B8`
+ * Canonical document URL (SPA route): `<base>d/<relative path>`, e.g. `/d/README.md`.
  */
 export function docUrl(config: RawConfig, _spaceId: string, rel: string, anchor?: string): string {
   const base = config.app.base_path;
@@ -583,7 +582,7 @@ export function firstHeading(body: string): string {
     .slice(0, 200);
 }
 
-/** `01-临床业务与医嘱管理` → `临床业务与医嘱管理` (display only, paths keep the prefix). */
+/** `01-全文搜索` → `全文搜索` (display only, paths keep the prefix). */
 export function displayName(name: string): string {
   return name.replace(/^\d+[\s._-]+/, '').trim() || name;
 }

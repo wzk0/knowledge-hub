@@ -30,7 +30,7 @@ export interface ParagraphEntry {
 
 export interface RenderContext {
   spaceId: string;
-  /** posix path of the document inside its space, e.g. `HIS/收费流程.md` */
+  /** posix path of the document inside its space, e.g. `Guide/搜索.md` */
   relPath: string;
   /** Absolute (site) URL builder for a document. */
   docUrl: (spaceId: string, relPath: string, anchor?: string) => string;

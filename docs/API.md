@@ -23,7 +23,7 @@
   "ui": { "showSearch": true, "showFavorites": true, "contentWidth": "820px", "tocDepth": 3, ... },
   "markdown": { "math": true, "mermaid": true, "highlight": true, "tocDepth": 4 },
   "features": { "search": true, "agent": false, "smartSearch": false, "gitSync": false, "favorites": true, "tags": true },
-  "space": { "name": "GHIS 医院信息系统实施知识库", "description": "...", "defaultDocument": "README.md", "git": false },
+  "space": { "name": "Knowledge Hub 使用指南", "description": "...", "defaultDocument": "README.md", "git": false },
   "status": { "agent": { "enabled": false, "available": false, "version": null }, "version": "0.1.0" },
   "stats": { "docs": 58, "bytes": 512000 }
 }
@@ -46,8 +46,8 @@
 ```json
 {
   "space": { "name": "...", "defaultDocument": "README.md" },
-  "tree": [{ "type": "dir", "path": "HIS", "title": "HIS", "childCount": 3,
-             "children": [{ "type": "doc", "path": "HIS/01-门诊收费流程.md", "title": "门诊收费流程", "tags": ["HIS"], "updatedAt": "..." }] },
+  "tree": [{ "type": "dir", "path": "Guide", "title": "Guide", "childCount": 3,
+             "children": [{ "type": "doc", "path": "Guide/01-全文搜索.md", "title": "全文搜索", "tags": ["搜索"], "updatedAt": "..." }] },
   "docs": [{ "path": "...", "title": "...", "updatedAt": "...", "draft": false }],
   "warnings": ["文档超过大小限制被跳过: ..."]
 }
@@ -59,23 +59,23 @@
 ```json
 {
   "doc": {
-    "path": "HIS/01-门诊收费流程.md",
-    "title": "HIS 门诊收费流程",
+    "path": "Guide/01-全文搜索.md",
+    "title": "全文搜索",
     "description": "...",
-    "tags": ["GHIS", "HIS"],
-    "category": "医疗信息化",
+    "tags": ["Knowledge Hub", "搜索"],
+    "category": "使用指南",
     "updatedAt": "2026-11-02T00:00:00.000Z",
-    "html": "<h1 id=\"门诊收费流程\" data-anchor=\"门诊收费流程\" data-pid=\"p-8e000379\">...",
-    "toc": [{ "depth": 1, "id": "门诊收费流程", "text": "门诊收费流程", "pid": "p-8e000379" }],
-    "links": [{ "href": "/d/LIS/README.md#...", "text": "...", "internal": true, "broken": false }],
-    "frontmatter": { "tags": ["GHIS"] },
+    "html": "<h1 id=\"全文搜索\" data-anchor=\"全文搜索\" data-pid=\"p-8e000379\">...",
+    "toc": [{ "depth": 1, "id": "全文搜索", "text": "全文搜索", "pid": "p-8e000379" }],
+    "links": [{ "href": "/d/README.md#...", "text": "...", "internal": true, "broken": false }],
+    "frontmatter": { "tags": ["Knowledge Hub"] },
     "warnings": [],
     "source": { "git": false, "mtime": "2026-11-02T..." }
   },
   "breadcrumbs": [{ "name": "首页", "path": "", "type": "space" }],
   "prev": { "path": "...", "title": "..." },
   "next": null,
-  "related": [{ "path": "...", "title": "...", "description": "...", "reason": "标签: HIS" }],
+  "related": [{ "path": "...", "title": "...", "description": "...", "reason": "标签: 搜索" }],
   "position": { "index": 5, "total": 58 }
 }
 ```
@@ -90,7 +90,7 @@
 
 ### `GET /tags`
 ```json
-{ "tags": [{ "tag": "HIS", "count": 4, "spaces": ["main"] }] }
+{ "tags": [{ "tag": "搜索", "count": 4, "spaces": ["main"] }] }
 ```
 
 ## 3. 搜索（关键词）
@@ -98,17 +98,17 @@
 ### `GET /search?q=&limit=&offset=&sort=`
 ```json
 {
-  "query": "票据接口超时",
-  "terms": ["票据", "据接", "接口", "超时"],
+  "query": "查询接口超时",
+  "terms": ["查询", "询接", "接口", "超时"],
   "total": 3,
   "took": 4,
   "partial": false,
   "hits": [{
-    "spaceId": "main", "spaceName": "GHIS 医院信息系统实施知识库",
-    "path": "HIS/01-门诊收费流程.md", "url": "/d/HIS/01-%E9%97%A8%E8%AF%8A....md#%E5%B8%B8%E8%A7%81%E5%BC%82%E5%B8%B8",
-    "title": "HIS 门诊收费流程", "description": "...", "tags": ["HIS"], "category": "医疗信息化",
+    "spaceId": "main", "spaceName": "Knowledge Hub 使用指南",
+    "path": "Guide/01-全文搜索.md", "url": "/d/Guide/01-%E5%85%A8%E6%96%87%E6%90%9C%E7%B4%A2.md#%E5%B8%B8%E8%A7%81%E5%BC%82%E5%B8%B8",
+    "title": "全文搜索", "description": "...", "tags": ["搜索"], "category": "使用指南",
     "updatedAt": "...", "score": 28.4, "matchedFields": ["title", "body"],
-    "snippet": "…票据接口<mark>超时</mark>会导致…",
+    "snippet": "…查询接口<mark>超时</mark>会导致…",
     "anchor": "常见异常", "pid": "p-3fa29c11", "position": 96
   }]
 }
@@ -125,7 +125,7 @@
 ```
 
 ### `POST /agent/ask`
-请求：`{ "question": "LIS 报告无法回传怎么排查？" }`
+请求：`{ "question": "文档无法检索怎么排查？" }`
 ```json
 {
   "status": "ok",              // ok | disabled | unavailable | timeout | cancelled | error | busy

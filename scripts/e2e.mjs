@@ -3,7 +3,7 @@
  * End-to-end smoke test for the reading experience, using the Chrome DevTools
  * Protocol (no test framework, no extra dependency).
  *
- *   node scripts/e2e.mjs http://127.0.0.1:8080 /d/00-知识库说明/知识库结构说明.md "唯一知识源"
+ *   node scripts/e2e.mjs http://127.0.0.1:8080 /d/README.md "段落定位"
  *
  * Verifies: document render, global search panel + keyboard flow, text-selection
  * favorite, favdrawer listing, jump back to the quoted paragraph, and that
@@ -14,8 +14,8 @@ import { promises as fsp } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:8080';
-const DOC_PATH = process.argv[3] ?? '/d/00-%E7%9F%A5%E8%AF%86%E5%BA%93%E8%AF%B4%E6%98%8E/%E7%9F%A5%E8%AF%86%E5%BA%93%E7%BB%93%E6%9E%84%E8%AF%B4%E6%98%8E.md';
-const QUERY = process.argv[4] ?? '唯一知识源';
+const DOC_PATH = process.argv[3] ?? '/d/README.md';
+const QUERY = process.argv[4] ?? '段落定位';
 const PORT = 9333;
 const PROFILE = `/tmp/kh-e2e-profile-${process.pid}`;
 await fsp.rm(PROFILE, { recursive: true, force: true });
@@ -125,6 +125,9 @@ async function main() {
   check('search returns results', await waitFor(`document.querySelectorAll('.search-results li button').length > 0`));
   const firstHit = await client.evaluate(`document.querySelector('.search-results li button .hit-title')?.textContent ?? ''`, sessionId);
   check('search hit has a title', Boolean(firstHit), firstHit);
+  check('search close uses an icon', await client.evaluate(`!!document.querySelector('[aria-label="关闭搜索"] svg')`, sessionId));
+  await client.evaluate(`document.querySelector('[aria-label="清除搜索内容"]').click()`, sessionId);
+  check('clear search retains focus', await waitFor(`document.activeElement.matches('.search-input-row input') && !document.activeElement.value`));
   await client.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`, sessionId);
   await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`, sessionId);
   await sleep(200);
@@ -133,11 +136,22 @@ async function main() {
 
   // --- ask-the-knowledge-base panel (separate entry, optional real call) ----
   const hasAskEntry = await client.evaluate(`!!document.querySelector('.topbar-actions [title="向知识库提问"]')`, sessionId);
-  check('ask entry visible in the top bar', hasAskEntry);
+  const site = await fetch(BASE + '/api/v1/site').then(r => r.json());
+  check('ask entry follows site settings', hasAskEntry === site.features.agent);
+  if (process.env.KH_E2E_ASK === '1') check('agent enabled for live question', hasAskEntry);
   if (hasAskEntry) {
     await client.evaluate(`document.querySelector('.topbar-actions [title="向知识库提问"]').click()`, sessionId);
     check('ask panel opens', await waitFor(`(() => { const el = document.querySelector('.ask-panel'); return !!el && el.getBoundingClientRect().height > 0; })()`));
     check('agent status is reported', await waitFor(`!!document.querySelector('.ask-status')`));
+    await client.evaluate(`(() => {
+      const input = document.querySelector('.ask-input textarea');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, '搜索');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`, sessionId);
+    check('ask prompt and inline icon', await waitFor(`document.querySelector('.ask-input textarea').placeholder === '向知识库提问'
+      && !!document.querySelector('.ask-controls .btn.primary > svg + .mu-button-label')`));
+    await client.evaluate(`document.querySelector('[aria-label="清除问题"]').click()`, sessionId);
+    check('clear question retains focus', await waitFor(`document.activeElement.matches('.ask-input textarea') && !document.activeElement.value`));
     await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`, sessionId);
     await sleep(200);
     check('ask panel closes with Escape', await client.evaluate(`(() => { const el = document.querySelector('.ask-panel'); return !el || el.getBoundingClientRect().height === 0; })()`, sessionId));
@@ -148,7 +162,7 @@ async function main() {
       await client.evaluate(
         `(() => { const ta = document.querySelector('.ask-input textarea');
           const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set;
-          setter.call(ta, ${JSON.stringify('出院审核与结算有哪些异常分支？请用表格列出。')});
+          setter.call(ta, ${JSON.stringify('如何用 JSON 和剪贴板迁移收藏？请用表格比较操作步骤与限制。')});
           ta.dispatchEvent(new Event('input',{bubbles:true})); })()`,
         sessionId,
       );
@@ -172,6 +186,7 @@ async function main() {
   }
 
   // --- selection favorite --------------------------------------------------
+  check('only one article after opening panels', await client.evaluate(`document.querySelectorAll('.doc-body').length === 1`, sessionId));
   const selectedQuote = await client.evaluate(
     `(() => {
       const block = [...document.querySelectorAll('.doc-body [data-pid]')].find((el) => (el.textContent || '').includes(${JSON.stringify(QUERY)}));
@@ -225,6 +240,18 @@ async function main() {
   // --- jump back to the quote ---------------------------------------------
   await client.evaluate(`document.querySelector('.favorite-card-foot [aria-label="定位到原文"]')?.click()`, sessionId);
   check('favorite jump highlights the paragraph', await waitFor(`!!document.querySelector('.kh-flash')`));
+
+  // Narrow viewport: the four actions must stay together even on a small phone.
+  await waitFor(`!document.querySelector('.drawer')`);
+  await client.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 680, mobile: true, deviceScaleFactor: 1 }, sessionId);
+  check('mobile navigation visible', await waitFor(`!!document.querySelector('[aria-label="打开目录"]')`));
+  await client.evaluate(`document.querySelector('[aria-label="我的收藏"]').click()`, sessionId);
+  check('favorite actions stay on one row at 320px', await waitFor(`(() => {
+    const buttons = [...document.querySelectorAll('.drawer-actions button')];
+    return buttons.length === 4 && buttons.every(btn =>
+      btn.offsetTop === buttons[0].offsetTop && btn.scrollWidth <= btn.clientWidth &&
+      btn.querySelector(':scope > svg + .mu-button-label')?.scrollWidth <= btn.querySelector('.mu-button-label').clientWidth);
+  })()`));
 
   // --- export --------------------------------------------------------------
   await client.send('Target.closeTarget', { targetId });

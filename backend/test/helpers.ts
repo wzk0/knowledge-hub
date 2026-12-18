@@ -71,20 +71,20 @@ export async function createFixture(opts: {
   await writeFile(configPath, opts.config ?? baseConfig());
   const defaultFiles: Record<string, string> = {
     'knowledge/demo/README.md': '# 演示空间\n\n欢迎使用。\n',
-    'knowledge/demo/HIS/01-门诊收费流程.md': `---
-title: HIS 门诊收费流程
-description: 门诊收费业务
-tags: [GHIS, HIS, 收费]
-category: 医疗信息化
+    'knowledge/demo/Guide/01-全文搜索.md': `---
+title: Guide 全文搜索
+description: 全文搜索指南
+tags: [KHUB, Guide, 搜索]
+category: 使用指南
 ---
 
-# 门诊收费流程
+# 全文搜索
 
-门诊收费是把未收费处方结算为已收费状态。
+全文搜索可以定位到包含关键词的段落。
 
 ## 常见异常
 
-票据接口超时会导致患者未拿到票，但收费事务已经提交。
+查询接口超时时先检查服务是否在线。
 `,
   };
   for (const [rel, content] of Object.entries({ ...defaultFiles, ...(opts.files ?? {}) })) {

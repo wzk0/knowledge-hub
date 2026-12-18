@@ -86,8 +86,8 @@ storage:
 # 知识空间（一个站点 = 一个知识空间）
 # -----------------------------------------------------------------------------
 space:
-  name: "我的知识库"
-  description: "Markdown 优先的个人知识库"
+  name: "Knowledge Hub 使用指南"
+  description: "从检索与收藏到内容维护"
   icon: ""
   root: "./knowledge"              # 内容根目录；启用 Git 后首次同步成功会切换到导出目录
   default_document: "README.md"

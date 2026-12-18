@@ -50,7 +50,7 @@ function configWithGit(remote: string, extra: Record<string, unknown> = {}): str
 test('git sync exports the fetched tree without a working copy', async () => {
   const { remote, work } = await makeRemote({
     'README.md': '# 远端知识库\n\n初始内容。\n',
-    'HIS/01-收费.md': '# 收费\n\n远端版本的收费说明。\n',
+    'Guide/01-搜索.md': '# 搜索\n\n远端版本的搜索说明。\n',
   });
   const fixture = await createFixture({ config: configWithGit(`file://${remote}`) });
 
@@ -60,9 +60,9 @@ test('git sync exports the fetched tree without a working copy', async () => {
 
   const current = path.join(fixture.root, 'data/sync/main/current');
   assert.ok(existsSync(current));
-  const served = await fixture.runtime.content.render('main', 'HIS/01-收费.md');
-  assert.match(served.rendered.html, /远端版本的收费说明/);
-  assert.equal(served.meta.title, '收费');
+  const served = await fixture.runtime.content.render('main', 'Guide/01-搜索.md');
+  assert.match(served.rendered.html, /远端版本的搜索说明/);
+  assert.equal(served.meta.title, '搜索');
 
   // Local edits in the configured content root are untouched (no working tree).
   await fsp.writeFile(path.join(fixture.root, 'knowledge/demo/README.md'), '# 本地旧文件\n', 'utf8').catch(async () => {
@@ -72,17 +72,17 @@ test('git sync exports the fetched tree without a working copy', async () => {
   assert.match(local, /本地旧文件/);
 
   // A new commit is picked up on the next fetch.
-  await fsp.writeFile(path.join(work, 'HIS/01-收费.md'), '# 收费\n\n更新后的收费说明。\n', 'utf8');
+  await fsp.writeFile(path.join(work, 'Guide/01-搜索.md'), '# 搜索\n\n更新后的搜索说明。\n', 'utf8');
   git(work, ['add', '-A']);
   git(work, ['commit', '-m', 'update']);
   git(work, ['push']);
   const second = await fixture.runtime.git.syncSpace('main', { reason: 'test' });
   assert.equal(second.ok, true, second.error);
-  const updated = await fixture.runtime.content.render('main', 'HIS/01-收费.md');
-  assert.match(updated.rendered.html, /更新后的收费说明/);
+  const updated = await fixture.runtime.content.render('main', 'Guide/01-搜索.md');
+  assert.match(updated.rendered.html, /更新后的搜索说明/);
 
   // Index follows the export when configured to do so.
-  const search = fixture.runtime.index.query('更新后的收费说明');
+  const search = fixture.runtime.index.query('更新后的搜索说明');
   assert.ok(search.total >= 1);
 
   const status = fixture.runtime.git.status('main')[0];
@@ -122,7 +122,7 @@ test('fetch failures are recorded and do not crash the service', async () => {
   assert.ok(status?.lastError);
   assert.equal(status?.inProgress, false);
   // Plain search still works.
-  assert.ok(fixture.runtime.index.query('收费').total >= 0);
+  assert.ok(fixture.runtime.index.query('搜索').total >= 0);
   await fixture.close();
 });
 

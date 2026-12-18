@@ -22,10 +22,10 @@ const ctx = (rel = 'dir/doc.md', opts: { linkExists?: (s: string, p: string) => 
 
 test('headings get github-style anchors, CJK slugs and paragraph ids', () => {
   const render = renderer();
-  const out = render('# 门诊收费流程\n\n## 常见异常\n\n### 1. 提示"处方已收费"\n', ctx());
+  const out = render('# 全文搜索\n\n## 常见异常\n\n### 1. 提示"文档已索引"\n', ctx());
   const ids = out.toc.map((t) => t.id);
-  assert.deepEqual(ids.slice(0, 2), ['门诊收费流程', '常见异常']);
-  assert.ok(ids[2]?.startsWith('1-提示处方已收费'), ids[2]);
+  assert.deepEqual(ids.slice(0, 2), ['全文搜索', '常见异常']);
+  assert.ok(ids[2]?.startsWith('1-提示文档已索引'), ids[2]);
   assert.match(out.html, /<h2 id="常见异常" data-anchor="常见异常"/);
   assert.match(out.html, /data-pid="p-[0-9a-f]{8}"/);
 });

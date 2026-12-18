@@ -64,18 +64,18 @@ test('provider detection reports availability and version', async () => {
 });
 
 test('agent answers carry verified citations only', async () => {
-  const answer = ['结论：票据接口超时需要补打票据。', '', '依据：', '- 事实: 票据接口超时导致未拿到票 [来源: HIS/01-门诊收费流程.md#常见异常]', '- 事实: 不存在的内容 [来源: HIS/not-exists.md]', '- 事实: 越权路径 [来源: ../config/config.yaml]'].join('\n');
+  const answer = ['结论：查询接口超时时先检查服务是否在线。', '', '依据：', '- 事实: 查询接口超时时检查服务状态 [来源: Guide/01-全文搜索.md#常见异常]', '- 事实: 不存在的内容 [来源: Guide/not-exists.md]', '- 事实: 越权路径 [来源: ../config/config.yaml]'].join('\n');
   const { exe, dump, env } = await fakePi();
   const fixture = await createFixture({
     config: agentConfig(exe, { ...env, FAKE_PI_ANSWER: EVENT(answer) }),
     files: { 'config/prompts/system.md': '你是知识库助手，必须给出出处。' },
   });
 
-  const result = await fixture.runtime.agent.ask({ question: '票据接口超时怎么办？' });
+  const result = await fixture.runtime.agent.ask({ question: '查询接口超时怎么办？' });
   assert.equal(result.status, 'ok', result.message ?? '');
-  assert.ok(result.answer?.includes('票据'));
+  assert.ok(result.answer?.includes('查询'));
   assert.equal(result.citations.length, 1, JSON.stringify(result.citations));
-  assert.equal(result.citations[0]?.path, 'HIS/01-门诊收费流程.md');
+  assert.equal(result.citations[0]?.path, 'Guide/01-全文搜索.md');
   assert.equal(result.citations[0]?.anchor, '常见异常');
   assert.ok(result.citations[0]?.url.startsWith('/d/'), result.citations[0]?.url);
   assert.ok(result.usedDocuments.length >= 1);
@@ -90,9 +90,9 @@ test('agent answers carry verified citations only', async () => {
   assert.ok(systemIndex >= 0);
   assert.match(args[systemIndex + 1] ?? '', /知识库助手/);
   const prompt = args[args.length - 1] ?? '';
-  assert.ok(prompt.includes('票据接口超时怎么办？'), 'question must be in the prompt');
+  assert.ok(prompt.includes('查询接口超时怎么办？'), 'question must be in the prompt');
   assert.ok(prompt.includes('资料片段'), 'retrieved context must be provided to the agent');
-  assert.ok(prompt.includes('门诊收费'), 'relevant document text must be in the prompt');
+  assert.ok(prompt.includes('全文搜索'), 'relevant document text must be in the prompt');
   assert.ok(prompt.includes('不要尝试读取文件'), 'prompt must forbid filesystem access');
   await fixture.close();
 });
@@ -106,7 +106,7 @@ test('agent timeout degrades to plain search results', async () => {
     }),
   });
   const started = Date.now();
-  const result = await fixture.runtime.agent.ask({ question: '门诊收费流程是什么？' });
+  const result = await fixture.runtime.agent.ask({ question: '全文搜索是什么？' });
   assert.equal(result.status, 'timeout');
   assert.ok(Date.now() - started < 3000);
   assert.ok(result.fallback && result.fallback.total >= 1);
@@ -136,7 +136,7 @@ printf '%s' "$FAKE_PI_ANSWER"
         pi: { executable: exe, timeout: '20s', env: { FAKE_PI_ANSWER: event } },
       }),
     });
-    const result = await fixture.runtime.agent.ask({ question: '收费' });
+    const result = await fixture.runtime.agent.ask({ question: '搜索' });
     assert.equal(result.status, 'ok', result.message ?? '');
     const leaked = await fsp.readFile(dump, 'utf8');
     assert.equal(leaked.trim(), '', 'secret env var must not reach the agent process');
@@ -150,10 +150,10 @@ test('agent unavailable is reported, search keeps working', async () => {
   const fixture = await createFixture({
     config: agentConfig('/nonexistent/pi-binary', {}),
   });
-  const result = await fixture.runtime.agent.ask({ question: '门诊收费' });
+  const result = await fixture.runtime.agent.ask({ question: '全文搜索' });
   assert.equal(result.status, 'unavailable');
   assert.ok(result.fallback);
-  const search = fixture.runtime.index.query('门诊收费');
+  const search = fixture.runtime.index.query('全文搜索');
   assert.ok(search.total >= 1);
   await fixture.close();
 });
@@ -166,7 +166,7 @@ test('agent cancellation stops the child process', async () => {
     }),
   });
   const controller = new AbortController();
-  const promise = fixture.runtime.agent.ask({ question: '门诊收费', signal: controller.signal });
+  const promise = fixture.runtime.agent.ask({ question: '全文搜索', signal: controller.signal });
   setTimeout(() => controller.abort(), 300);
   const result = await promise;
   assert.equal(result.status, 'cancelled');
@@ -187,21 +187,21 @@ test('agent refuses to run when the space disallows it', async () => {
     }),
     files: { 'config/prompts/system.md': 'prompt' },
   });
-  const result = await fixture.runtime.agent.ask({ question: '收费说明' });
+  const result = await fixture.runtime.agent.ask({ question: '搜索说明' });
   assert.equal(result.status, 'unavailable');
   assert.ok(result.fallback);
   await fixture.close();
 });
 
 test('agent answers are cached within the configured TTL', async () => {
-  const answer = '结论：需要先挂号。[来源: README.md]';
+  const answer = '结论：需要先启动服务。[来源: README.md]';
   const { exe, env } = await fakePi();
   const fixture = await createFixture({
     config: agentConfig(exe, { ...env, FAKE_PI_ANSWER: EVENT(answer) }),
     files: { 'config/prompts/system.md': 'prompt' },
   });
-  const first = await fixture.runtime.agent.ask({ question: '挂号' });
-  const second = await fixture.runtime.agent.ask({ question: '挂号' });
+  const first = await fixture.runtime.agent.ask({ question: '启动服务' });
+  const second = await fixture.runtime.agent.ask({ question: '启动服务' });
   assert.equal(first.cached, false);
   assert.equal(second.cached, true);
   assert.equal(second.status, 'ok');
@@ -213,7 +213,7 @@ test('async jobs can be submitted, polled and cancelled', async () => {
   const fixture = await createFixture({
     config: agentConfig(exe, { ...env, FAKE_PI_ANSWER: EVENT('结论：无。[来源: README.md]') }),
   });
-  const { id, token } = fixture.runtime.agent.submit({ question: '挂号' });
+  const { id, token } = fixture.runtime.agent.submit({ question: '启动服务' });
   const job = fixture.runtime.agent.getJob(id);
   assert.ok(job);
   assert.equal(fixture.runtime.agent.cancelJob(id, 'wrong-token'), false);

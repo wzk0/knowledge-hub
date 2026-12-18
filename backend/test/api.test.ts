@@ -30,19 +30,19 @@ test('space info, tree and documents are served', async () => {
   assert.equal(spaceInfo.space.docs, 2);
 
   const tree = await json(await fetch(`${fixture.url}/api/v1/tree`));
-  assert.ok(tree.tree.some((node: any) => node.type === 'dir' && node.path === 'HIS'));
+  assert.ok(tree.tree.some((node: any) => node.type === 'dir' && node.path === 'Guide'));
 
-  const docRes = await fetch(`${fixture.url}/api/v1/docs/HIS/01-${encodeURIComponent('门诊收费流程')}.md`);
+  const docRes = await fetch(`${fixture.url}/api/v1/docs/Guide/01-${encodeURIComponent('全文搜索')}.md`);
   assert.equal(docRes.status, 200);
   const doc = await json(docRes);
-  assert.equal(doc.doc.title, 'HIS 门诊收费流程');
+  assert.equal(doc.doc.title, 'Guide 全文搜索');
   assert.match(doc.doc.html, /data-pid=/);
   assert.equal(doc.breadcrumbs[0].type, 'space');
   assert.ok(doc.doc.html.length > 0);
   const etag = docRes.headers.get('etag');
   assert.ok(etag);
 
-  const cached = await fetch(`${fixture.url}/api/v1/docs/HIS/01-${encodeURIComponent('门诊收费流程')}.md`, {
+  const cached = await fetch(`${fixture.url}/api/v1/docs/Guide/01-${encodeURIComponent('全文搜索')}.md`, {
     headers: { 'if-none-match': etag as string },
   });
   assert.equal(cached.status, 304);
@@ -71,10 +71,10 @@ test('search endpoint validates input and returns highlights', async () => {
   const bad = await fetch(`${fixture.url}/api/v1/search?q=`);
   assert.equal(bad.status, 400);
 
-  const res = await fetch(`${fixture.url}/api/v1/search?q=${encodeURIComponent('收费')}`);
+  const res = await fetch(`${fixture.url}/api/v1/search?q=${encodeURIComponent('搜索')}`);
   const data = await json(res);
   assert.ok(data.total >= 1);
-  assert.match(data.hits[0].snippet, /<mark>|收费/);
+  assert.match(data.hits[0].snippet, /<mark>|搜索/);
   assert.ok(data.hits[0].url.startsWith('/d/'), data.hits[0].url);
 
   await fixture.close();
@@ -121,7 +121,7 @@ test('agent endpoints degrade gracefully when disabled', async () => {
   const ask = await fetch(`${fixture.url}/api/v1/agent/ask`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ question: '门诊收费怎么排查？' }),
+    body: JSON.stringify({ question: '全文搜索无结果怎么排查？' }),
   });
   assert.equal(ask.status, 200);
   const result = await json(ask);
@@ -160,7 +160,7 @@ test('base_path moves both API and SPA routes', async () => {
   const away = await fetch(`${fixture.url}/api/v1/site`);
   assert.equal(away.status, 404);
 
-  const doc = await json(await fetch(`${fixture.url}/kb/api/v1/docs/HIS/01-${encodeURIComponent('门诊收费流程')}.md`));
+  const doc = await json(await fetch(`${fixture.url}/kb/api/v1/docs/Guide/01-${encodeURIComponent('全文搜索')}.md`));
   assert.ok(doc.doc.html.length > 0);
   await fixture.close();
 });
