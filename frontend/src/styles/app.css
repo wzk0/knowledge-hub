@@ -2689,13 +2689,27 @@ body.mermaid-lock {
   50% { stop-color: var(--star-rose); }
   75% { stop-color: var(--star-teal); }
 }
-@keyframes star-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(.87) rotate(9deg); }
+/* A short lift and a longer settling arc. Leave room for the stroke at the viewBox edges. */
+@keyframes star-lift {
+  0%, 100% { transform: translateY(0) scale(1); }
+  13% { transform: translateY(.8px) scale(1.02, .91); animation-timing-function: cubic-bezier(.18,.75,.28,1); }
+  32% { transform: translateY(-1.25px) scale(.9, .96); }
+  56% { transform: translateY(.35px) scale(1, .97); }
+  74% { transform: translateY(-.2px) scale(.99, 1); }
 }
-@keyframes star-twinkle {
-  0%, 70%, 100% { transform: scale(.78); opacity: .65; }
-  85% { transform: scale(1.1) rotate(35deg); opacity: 1; }
+@keyframes star-spark {
+  0%, 16% { transform: translate(-1px, 1px) rotate(0deg) scale(.45); opacity: .28; animation-timing-function: cubic-bezier(.2,.72,.2,1); }
+  30% { transform: translate(0, 0) rotate(72deg) scale(1.16); opacity: 1; }
+  43% { transform: translate(0, 0) rotate(90deg) scale(.94); opacity: 1; }
+  68% { transform: translate(0, 0) rotate(90deg) scale(1); opacity: .95; }
+  92%, 100% { transform: translate(-1px, 1px) rotate(90deg) scale(.45); opacity: .28; }
+}
+@keyframes star-drift {
+  0%, 100% { transform: translate(0, 0) scale(.85); opacity: .84; }
+  40% { transform: translate(0, -.55px) scale(.78); opacity: .7; }
+  54% { transform: translate(1.7px, .7px) scale(.28); opacity: .16; animation-timing-function: cubic-bezier(.2,.78,.3,1); }
+  69% { transform: translate(.2px, -1.8px) scale(1.04); opacity: 1; }
+  87% { transform: translate(0, -.1px) scale(.78); opacity: .8; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #agent-spectrum stop { animation: spectrum 2.4s linear infinite; }
@@ -2704,16 +2718,16 @@ body.mermaid-lock {
   #agent-spectrum stop:nth-child(4) { animation-delay: -1.8s; }
   .agent-trigger[data-running="true"] svg > path:first-of-type {
     transform-origin: 12px 12px;
-    animation: star-breathe 2.8s ease-in-out infinite;
+    animation: star-lift 2.65s ease-in-out infinite;
   }
   /* Both strokes of the small cross rotate around their shared center. */
   .agent-trigger[data-running="true"] svg > path:not(:first-of-type) {
     transform-origin: 20px 4px;
-    animation: star-twinkle 2.8s ease-in-out infinite;
+    animation: star-spark 2.25s ease-in-out infinite;
   }
   .agent-trigger[data-running="true"] svg > circle {
     transform-origin: 4px 20px;
-    animation: star-twinkle 2.8s ease-in-out -1.4s infinite;
+    animation: star-drift 3.15s ease-in-out -.35s infinite;
   }
 }
 
