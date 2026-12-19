@@ -1,3 +1,4 @@
+import { TopicBadges } from '../components/TopicLinks';
 import { Button } from '@usememos/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, href } from '../lib/api';
@@ -10,7 +11,7 @@ import { applyPendingJump, enhanceArticle, navigateFromHref } from '../lib/docEn
 import { ArrowLeft, ArrowRight, AlertIcon, ClockIcon } from '../components/Icons';
 import { recordVisit } from '../lib/recent';
 import { getCachedDoc, putCachedDoc } from '../lib/docCache';
-import { relativeDate } from './Home';
+import { relativeDate } from '../lib/relativeDate';
 
 export default function DocPage({ path }: { path: string }) {
   const site = useSite();
@@ -204,15 +205,7 @@ export default function DocPage({ path }: { path: string }) {
           <h1 className="doc-title">{doc.title}</h1>
           {doc.description && <p className="doc-description">{doc.description}</p>}
           <div className="doc-meta">
-            {site.ui.showTags && doc.tags.length > 0 && (
-              <div className="doc-tags">
-                {doc.tags.map((tag) => (
-                  <span key={tag} className="tag">
-                    #{tag}
-                  </span>
-                ))}
-              </div>
-            )}
+            {site.ui.showTags && <TopicBadges category={doc.category} tags={doc.tags} />}
             {site.ui.showUpdatedAt && (
               <span className="doc-updated" title={new Date(doc.updatedAt).toLocaleString('zh-CN')}>
                 <ClockIcon /> 更新于 {relativeDate(doc.updatedAt)}

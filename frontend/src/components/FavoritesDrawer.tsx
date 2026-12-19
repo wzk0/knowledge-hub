@@ -15,7 +15,7 @@ import {
 import { goToJump } from '../lib/jump';
 import { BookmarkFilled, ClipboardCopyIcon, ClipboardPasteIcon, CloseIcon, DownloadIcon, LocateIcon, TrashIcon, UploadIcon } from './Icons';
 import { decodeFavoritesFromClipboard, encodeFavoritesForClipboard } from '../lib/favoritesClipboard';
-import { relativeDate } from '../pages/Home';
+import { relativeDate } from '../lib/relativeDate';
 
 export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
   const { toast } = useApp();

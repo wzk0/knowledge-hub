@@ -181,8 +181,7 @@ export class SearchIndex {
     const data = this.spaceData(input.spaceId, space.name);
     const existing = data.docs.find((d) => d && d.rel === input.rel);
     if (existing) this.remove(input.spaceId, input.rel);
-    const id = data.nextId;
-    data.nextId += 1;
+    const id = existing?.id ?? data.nextId++;
 
     const tocText = input.structure.toc.map((t) => t.text).join('\n');
     const bodyText = input.structure.paragraphs.map((p) => p.text).join('\n');
@@ -561,11 +560,14 @@ export class SearchIndex {
     const index = new SearchIndex(config, logger);
     if (!payload || payload.version !== 3) return index;
     for (const space of payload.spaces ?? []) {
+      // Serialization omits deleted rows, but postings still reference the original IDs.
+      const docs: SpaceData['docs'] = [];
+      for (const doc of space.docs ?? []) docs[doc.id] = doc;
       const data: SpaceData = {
         spaceId: space.spaceId,
         spaceName: space.spaceName,
-        docs: space.docs ?? [],
-        nextId: space.nextId ?? (space.docs?.length ?? 0),
+        docs,
+        nextId: Math.max(space.nextId ?? 0, docs.length),
         postings: new Map(space.postings ?? []),
         totalLen: space.totalLen ?? 0,
         updatedAt: Date.now(),

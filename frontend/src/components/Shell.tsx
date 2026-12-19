@@ -1,6 +1,6 @@
 import { Button, Drawer } from '@usememos/ui';
 import { useRail } from '../lib/useRail';
-import { House, PanelsTopLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { House, Tags, PanelsTopLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import SidebarResizeHandle from '../memos/SidebarResizeHandle';
 import useSidebarWidth from '../memos/useSidebarWidth';
 import { sidebarSurfaceVariants } from '../memos/sidebar-layout';
@@ -98,6 +98,8 @@ export default function Shell({ route, children, asking }: { route: Route; child
       } aria-label={asking ? '正在回答，查看进度' : '向知识库提问'} title="向知识库提问" onClick={() => openAsk()} />}
       {site.features.favorites && <Button variant="ghost" className="favorite-trigger" icon={<BookmarkIcon />} data-count={count ? (count > 99 ? "99+" : count) : undefined} aria-label="我的收藏" title={`我的收藏（${count}）`} onClick={openFavorites} />}
       {site.app.theme.allowSwitch && <Button variant="ghost" className="theme-trigger" icon={dark ? <SunIcon key="sun" /> : <MoonIcon key="moon" />} aria-label={themeLabel} title={themeLabel} onClick={() => setTheme(dark ? 'light' : 'dark')} />}
+      {site.features.tags && <Button variant="ghost" icon={<Tags />} aria-label="标签与分类" title="标签与分类"
+        aria-current={route.name === 'topics' ? 'page' : undefined} onClick={() => navigate('topics')} />}
       <div id="outline-slot" />
     </nav>
   );
@@ -114,7 +116,7 @@ export default function Shell({ route, children, asking }: { route: Route; child
       <div className="min-h-0 grow overflow-y-auto overscroll-contain px-3 py-3">
         {tree && <Sidebar tree={tree.tree} currentPath={currentPath} defaultExpanded={site.ui.navDefaultExpanded} onNavigate={() => setNavOpen(false)} />}
       </div>
-      <div className="side-foot flex items-center justify-between gap-2 px-5 py-3 mu-caption">
+      <div className="side-foot flex items-center justify-center gap-2 px-5 py-3 mu-caption">
         <span>{tree?.docs.length ?? site.stats?.docs ?? 0} 篇文档</span>
       </div>
     </aside>

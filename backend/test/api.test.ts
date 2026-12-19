@@ -193,3 +193,34 @@ test('status endpoint omits git internals but reports index health', async () =>
   assert.ok(!JSON.stringify(status).includes(fixture.root));
   await fixture.close();
 });
+
+test('topic snapshot groups exact public metadata and refreshes independently of search', async (t) => {
+  const fixture = await createFixture({
+    config: baseConfig({ search: { enabled: false } }),
+    files: {
+      'knowledge/demo/02-入门/article.md': '# 入门',
+      'knowledge/demo/a.md': '---\ntags: [搜索, 搜索, "A/B & C"]\n分类: 搜索\n---\n# A',
+      'knowledge/demo/b.md': '---\ntags: [搜索, 草稿]\ndraft: true\n---\n# B',
+      'knowledge/demo/c.md': '---\ncategory: 隐藏\nhidden: true\n---\n# C',
+    },
+  });
+  t.after(fixture.close);
+  const base = fixture.url + '/api/v1/';
+  const topics = async (query = '') => json(await fetch(base + 'tags' + query));
+  assert.equal((await json(await fetch(base + 'site'))).features.tags, true);
+  const all = await topics();
+  assert.equal(all.tags[0].count, 2);
+  assert.equal(all.tags.length, 4);
+  assert.equal(all.categories.length, 4);
+  assert.equal((await topics('?category=未分类')).docs[0].path, 'README.md');
+  assert.equal((await topics('?category=入门')).docs[0].path, '02-入门/article.md');
+  assert.equal((await json(await fetch(base + 'docs/02-入门/article.md'))).doc.category, '入门');
+  assert.equal((await topics('?tag=搜索')).docs.length, 2);
+  assert.equal((await topics('?category=搜索')).docs[0].path, 'a.md');
+  assert.equal((await topics('?tag=A%2FB%20%26%20C')).docs.length, 1);
+  assert.equal((await topics('?tag=搜')).docs.length, 0);
+  assert.equal((await fetch(base + 'tags?category=x&tag=y')).status, 400);
+  await fsp.unlink(path.join(fixture.root, 'knowledge/demo/a.md'));
+  await fixture.runtime.indexer.syncSpace('main', { force: true });
+  assert.equal((await topics('?category=搜索')).docs.length, 0);
+});

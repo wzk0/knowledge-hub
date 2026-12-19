@@ -481,7 +481,7 @@ export function publicSiteConfig(loaded: LoadedConfig, version: string) {
       qa: c.agent.enabled && c.agent.features.qa,
       gitSync: c.space.git.enabled && c.git.enabled,
       favorites: c.ui.show_favorites,
-      tags: c.api.tags_enabled && c.search.enabled,
+      tags: c.api.tags_enabled,
     },
     space: {
       name: c.space.name,

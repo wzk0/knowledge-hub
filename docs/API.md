@@ -86,12 +86,15 @@
 图片/附件。扩展名必须在 `security.paths.allowed_attachment_extensions` 中；SVG 额外带 `Content-Security-Policy` 沙箱头；`Cache-Control: public, max-age=...`；支持 `If-None-Match`。
 
 ### `GET /recent?limit=`
-最近更新文档（受 `app.home.show_recent` 控制）。默认跳过 `README.md` / `index.md` 这类索引页，除非库中没有其他正文。
+返回的每项都包含浏览分类 `category` 和标签 `tags`。最近更新文档（受 `app.home.show_recent` 控制）。默认跳过 `README.md` / `index.md` 这类索引页，除非库中没有其他正文。
 
 ### `GET /tags`
 ```json
-{ "tags": [{ "tag": "搜索", "count": 4, "spaces": ["main"] }] }
+{ "tags": [{ "tag": "搜索", "count": 4, "spaces": ["main"] }],
+  "categories": [{ "name": "使用指南", "count": 4 }], "docs": [] }
 ```
+
+由 `api.tags_enabled` 控制。可选 `?tag=搜索` 或 `?category=使用指南`，两者互斥，按名称精确匹配。筛选时 `docs` 按目录排序返回文档的 `path`、`title`、`description`、`tags`、`category`、`updatedAt`。不含草稿和隐藏文档。分类缺省时，文档详情、最近更新和标签接口均使用一级目录显示名或「未分类」。
 
 ## 3. 搜索（关键词）
 

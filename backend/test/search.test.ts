@@ -107,8 +107,9 @@ test('index updates incrementally and removes deleted documents', async () => {
   await fixture.close();
 });
 
-test('snapshot round-trips through gzip', async () => {
-  const fixture = await createFixture();
+test('snapshot round-trips through gzip with a deleted document before a live one', async () => {
+  const fixture = await createFixture({ files: { 'knowledge/demo/00-first.md': '# 临时条目' } });
+  assert.ok(fixture.runtime.index.remove('main', '00-first.md'));
   const total = fixture.runtime.index.query('全文').total;
   await fixture.runtime.indexer.saveSnapshot();
   const { Indexer } = await import('../src/state/indexer.ts');

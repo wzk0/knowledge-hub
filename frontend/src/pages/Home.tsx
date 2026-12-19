@@ -1,9 +1,10 @@
 import ClearInput from '../components/ClearInput';
-import { Button, Badge } from '@usememos/ui';
-import { MEMO_CARD_BASE_CLASSES, MEMO_TIME_CONTROL_CLASSES } from '../memos/constants';
-import { Folder, Library } from 'lucide-react';
+import { Button } from '@usememos/ui';
+import { MEMO_CARD_BASE_CLASSES } from '../memos/constants';
+import DocCards from '../components/DocCards';
+import { TopicLink } from '../components/TopicLinks';
 import { useEffect, useRef, useState } from 'react';
-import { api, href } from '../lib/api';
+import { api } from '../lib/api';
 import { navigate } from '../lib/router';
 import { useApp, useSite } from '../lib/app-context';
 import type { RecentDoc, TagCount, TreeResponse } from '../lib/types';
@@ -27,7 +28,7 @@ export default function Home() {
           site.app.home.show_recent ? api.recent(site.app.home.recent_limit) : Promise.resolve({ recent: [] }),
           api.tree(),
         ]);
-        const tagList = site.features.tags ? await api.tags().catch(() => ({ tags: [] })) : { tags: [] };
+        const tagList = site.features.tags ? await api.topics().catch(() => ({ tags: [] })) : { tags: [] };
         if (!alive) return;
         setRecent(recentList.recent);
         setTree(treeData);
@@ -83,38 +84,7 @@ export default function Home() {
             <h2>最近更新</h2>
             <span className="muted small">{recent.length} 篇</span>
           </div>
-          <div className="memo-list">
-            {recent.map((doc) => {
-              const parent = doc.path.includes('/') ? doc.path.split('/')[0] ?? '' : '';
-              const label = parent ? parent.replace(/^\d+[\s._-]+/, '') : site.space.name || site.app.name;
-              return (
-                <a
-                  key={doc.path}
-                  className={`${MEMO_CARD_BASE_CLASSES} memo-card`}
-                  href={href(`d/${doc.path.split('/').map(encodeURIComponent).join('/')}`)}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    openDoc(doc.path);
-                  }}
-                >
-                  <div className="flex w-full items-center gap-2 mu-caption text-mu-text-secondary">
-                    <span className="memo-avatar">{parent ? <Folder size={15} /> : <Library size={15} />}</span>
-                    <span className="truncate mu-label-sm">{label}</span>
-                    <span className={MEMO_TIME_CONTROL_CLASSES}>{relativeDate(doc.updatedAt)}</span>
-                  </div>
-                  <h3 className="mu-heading">{doc.title}</h3>
-                  {doc.description && <p className="mu-body text-mu-text-secondary">{doc.description}</p>}
-                  {doc.tags.length > 0 && (
-                    <div className="memo-tags">
-                      {doc.tags.slice(0, 4).map((tag) => (
-                        <Badge key={tag}>#{tag}</Badge>
-                      ))}
-                    </div>
-                  )}
-                </a>
-              );
-            })}
-          </div>
+          <DocCards docs={recent} />
         </section>
       )}
 
@@ -141,10 +111,10 @@ export default function Home() {
           </div>
           <div className="tag-cloud">
             {tags.slice(0, 32).map((tag) => (
-              <button key={tag.tag} type="button" className="tag-chip" onClick={() => openSearch(tag.tag)}>
+              <TopicLink key={tag.tag} kind="tag" name={tag.tag} className="tag-chip">
                 #{tag.tag}
                 <span className="tag-count">{tag.count}</span>
-              </button>
+              </TopicLink>
             ))}
           </div>
         </section>
@@ -166,18 +136,4 @@ function firstDocPath(node: import('../lib/types').TreeNode): string | null {
     if (found) return found;
   }
   return null;
-}
-
-export function relativeDate(iso: string): string {
-  const time = Date.parse(iso);
-  if (Number.isNaN(time)) return '';
-  const diff = Date.now() - time;
-  const minute = 60_000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-  if (diff < minute) return '刚刚';
-  if (diff < hour) return `${Math.floor(diff / minute)} 分钟前`;
-  if (diff < day) return `${Math.floor(diff / hour)} 小时前`;
-  if (diff < 30 * day) return `${Math.floor(diff / day)} 天前`;
-  return new Date(time).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
 }

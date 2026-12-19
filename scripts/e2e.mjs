@@ -137,6 +137,33 @@ async function main() {
     check('theme toggles in one click', await waitFor(`document.documentElement.dataset.theme === 'dark' && !!document.querySelector('[aria-label="切换到浅色模式"]')`));
     await client.evaluate(`document.querySelector('[aria-label="切换到浅色模式"]').click()`, sessionId);
   }
+  if (await client.evaluate(`!!document.querySelector('[aria-label="标签与分类"]')`, sessionId)) {
+    check('sidebar count is centered and above the edge', await waitFor(`(() => {
+      const el = document.querySelector('.side-foot span').getBoundingClientRect();
+      const rail = document.querySelector('#document-rail').getBoundingClientRect();
+      return Math.abs(el.left + el.width / 2 - rail.width / 2) < 3 && rail.bottom - el.bottom >= 22;
+    })()`));
+    if (await client.evaluate(`!!document.querySelector('.toc-depth-3') && !!document.querySelector('.toc-depth-2')`, sessionId)) {
+      check('third-level headings have more indent', await client.evaluate(`parseFloat(getComputedStyle(document.querySelector('.toc-depth-3 a')).paddingLeft) > parseFloat(getComputedStyle(document.querySelector('.toc-depth-2 a')).paddingLeft)`, sessionId));
+    }
+    await client.evaluate(`document.querySelector('[aria-label="标签与分类"]').click()`, sessionId);
+    check('all categories and tags open', await waitFor(`document.querySelectorAll('.topics .section').length === 2`));
+    for (const kind of ['category', 'tag']) {
+      const selector = `.topics .tag-cloud [data-topic="${kind}"]`;
+      if (!await client.evaluate(`!!document.querySelector('${selector}')`, sessionId)) continue;
+      const count = await client.evaluate(`Number(document.querySelector('${selector} .tag-count').textContent)`, sessionId);
+      await client.evaluate(`document.querySelector('${selector}').click()`, sessionId);
+      check(kind + ' count matches article cards', await waitFor(`document.querySelectorAll('.topics .memo-card').length === ${count}`));
+      await client.evaluate(`document.querySelector('.memo-link').click()`, sessionId);
+      check(kind + ' visible in article', await waitFor(`!!document.querySelector('.doc-header [data-topic="${kind}"]')`));
+      await client.evaluate(`document.querySelector('.doc-header [data-topic="${kind}"]')?.click()`, sessionId);
+      check(kind + ' opens article list from header', await waitFor(`!!document.querySelector('.topics .memo-card')`));
+      await client.evaluate(`document.querySelector('.topics-back')?.click()`, sessionId);
+      await waitFor(`!!document.querySelector('.topics .tag-cloud')`);
+    }
+    await client.send('Page.navigate', { url: BASE + DOC_PATH }, sessionId);
+    await waitFor(`!!document.querySelector('.doc-body [data-pid]')`);
+  }
   // --- global search panel -------------------------------------------------
   await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`, sessionId);
   check('search panel opens with Ctrl+K', await waitFor(`!!document.querySelector('.search-panel')`));

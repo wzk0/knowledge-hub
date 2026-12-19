@@ -193,9 +193,21 @@ export interface AskResult {
   cached: boolean;
 }
 
-export interface RecentDoc {
+export interface RecentDoc extends TopicDoc {
   spaceId: string;
   spaceName: string;
+}
+
+export type Topic = { kind: 'tag' | 'category'; name: string };
+
+export interface TopicsResponse {
+  tags: TagCount[];
+  categories: { name: string; count: number }[];
+  docs: TopicDoc[];
+}
+
+export interface TopicDoc {
+  category: string;
   path: string;
   title: string;
   description: string;

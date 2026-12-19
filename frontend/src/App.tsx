@@ -9,6 +9,7 @@ import SearchPanel from './components/SearchPanel';
 import AskPanel from './components/AskPanel';
 import FavoritesDrawer from './components/FavoritesDrawer';
 import Home from './pages/Home';
+import Topics from './pages/Topics';
 import DocPage from './pages/DocPage';
 import NotFound from './pages/NotFound';
 import { AlertIcon } from './components/Icons';
@@ -171,6 +172,7 @@ export default function App() {
       <AppContext.Provider value={contextValue}>
         <Shell route={route} asking={asking}>
           {route.name === 'home' && <Home />}
+          {route.name === 'topics' && (site.features.tags ? <Topics key={JSON.stringify(route.topic)} topic={route.topic} /> : <NotFound />)}
           {route.name === 'doc' && <DocPage path={route.path} />}
           {route.name === 'notfound' && <NotFound />}
         </Shell>

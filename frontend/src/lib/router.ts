@@ -1,12 +1,13 @@
 /**
- * Tiny history-API router (no dependency): the app only has three route shapes,
+ * Tiny history-API router (no dependency): the app only has a few route shapes,
  * so a matcher and a `navigate` helper are enough. Scroll positions are kept in
  * memory so going "back" to a space restores the reading place.
  */
 import { useEffect, useState } from 'react';
+import type { Topic } from './types';
 import { basePath } from './api';
 
-export type Route = { name: 'home' } | { name: 'doc'; path: string } | { name: 'notfound' };
+export type Route = { name: 'home' } | { name: 'doc'; path: string } | { name: 'topics'; topic?: Topic } | { name: 'notfound' };
 
 const listeners = new Set<() => void>();
 const scrollMemory = new Map<string, number>();
@@ -25,6 +26,14 @@ export function parseLocation(location: Location = window.location): Route {
   if (base !== '/' && path.startsWith(base)) path = path.slice(base.length);
   path = path.replace(/^\/+/, '');
   if (!path) return { name: 'home' };
+  if (path === 'topics') {
+    const params = new URLSearchParams(location.search);
+    for (const kind of ['tag', 'category'] as const) {
+      const name = params.get(kind);
+      if (name) return { name: 'topics', topic: { kind, name } };
+    }
+    return { name: 'topics' };
+  }
   const segments = path.split('/').filter(Boolean).map(decode);
   if (segments[0] === 'd' && segments.length > 1) return { name: 'doc', path: segments.slice(1).join('/') };
   // Backwards compatibility: old `/s/<space>/<path>` links (and favorites saved
@@ -55,6 +64,7 @@ export function navigate(to: string, opts: { replace?: boolean; keepScroll?: boo
   if (!opts.keepScroll) scrollMemory.set(currentRoutePath(), window.scrollY);
   if (opts.replace) window.history.replaceState({}, '', target);
   else window.history.pushState({}, '', target);
+  if (!opts.keepScroll && parseLocation().name === 'topics') window.scrollTo(0, 0);
   notifyRouteChange();
 }
 

@@ -116,7 +116,6 @@ export class Indexer {
   async syncAll(): Promise<SyncResult[]> {
     const results: SyncResult[] = [];
     for (const space of this.content.spaces) {
-      if (!space.search.enabled) continue;
       results.push(await this.syncSpace(space.id));
     }
     this.lastSyncAt = Date.now();
@@ -129,12 +128,13 @@ export class Indexer {
     const result: SyncResult = { spaceId, added: 0, updated: 0, removed: 0, skipped: 0, errors: [], durationMs: 0 };
     const space = this.content.space(spaceId);
     if (!space) throw new Error(`unknown space: ${spaceId}`);
+    // The navigation and topic snapshot is also needed without full-text search.
+    const snap = await this.content.scan(spaceId, { force: opts.force });
     if (!space.search.enabled || !this.config.search.enabled) {
       result.durationMs = Date.now() - started;
       return result;
     }
 
-    const snap = await this.content.scan(spaceId, { force: opts.force });
     const seen = new Set<string>();
 
     for (const entry of snap.docs) {
@@ -200,7 +200,7 @@ export class Indexer {
   watch(): void {
     if (!this.config.search.index.watch) return;
     for (const space of this.content.spaces) {
-      if (!space.search.enabled || this.watchers.has(space.id)) continue;
+      if (this.watchers.has(space.id)) continue;
       const root = this.content.rootFor(space.id);
       try {
         const watcher = fsWatch(root, { recursive: true, persistent: false }, (_event, filename) => {

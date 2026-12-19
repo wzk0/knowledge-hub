@@ -6,6 +6,7 @@
  */
 import express, { Router, type Request, type Response } from 'express';
 import type { Runtime } from '../app.ts';
+import { browseCategory } from '../content/service.ts';
 import { publicSiteConfig } from '../config/load.ts';
 import { mimeFor, PathError } from '../core/paths.ts';
 import { sanitizeQuestion } from '../agent/service.ts';
@@ -168,8 +169,14 @@ export function buildApiRouter(runtime: Runtime): Router {
   if (runtime.config.api.tags_enabled) {
     api.get(
       '/tags',
-      asyncHandler(async (_req, res) => {
-        res.json({ tags: await runtime.content.tags(spaceId) });
+      asyncHandler(async (req, res) => {
+        const { tag, category } = req.query;
+        if (tag !== undefined && category !== undefined) throw badRequest('choose tag or category');
+        const name = tag ?? category;
+        if (name !== undefined && (typeof name !== 'string' || !name.trim())) throw badRequest('invalid topic');
+        res.json(await runtime.content.topics(spaceId, name === undefined ? undefined : {
+          kind: tag !== undefined ? 'tag' : 'category', name,
+        }));
       }),
     );
   }
@@ -183,7 +190,7 @@ export function buildApiRouter(runtime: Runtime): Router {
       if (!rel) throw badRequest('document path is required');
       const result = await guarded(() => runtime.content.doc(spaceId, rel));
       const doc = result.doc;
-      const etag = `"${Math.round(doc.mtimeMs).toString(36)}-${doc.size.toString(36)}"`;
+      const etag = `"topics-${Math.round(doc.mtimeMs).toString(36)}-${doc.size.toString(36)}"`;
       if (matchesEtag(req, etag)) {
         res.status(304).end();
         return;
@@ -196,7 +203,7 @@ export function buildApiRouter(runtime: Runtime): Router {
           title: doc.meta.title,
           description: doc.meta.description,
           tags: doc.meta.tags,
-          category: doc.meta.category,
+          category: browseCategory(doc.meta),
           updatedAt: doc.meta.updatedAt,
           createdAt: doc.meta.createdAt,
           draft: doc.meta.draft,

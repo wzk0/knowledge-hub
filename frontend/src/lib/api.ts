@@ -3,7 +3,7 @@
  * (window.__KH__) so the SPA works behind a reverse-proxy sub-path; in Vite dev
  * the fallback points at the proxied /api/v1.
  */
-import type { AskProgress, AskResult, DocResponse, RecentDoc, SearchResponse, SiteConfig, SpaceInfo, TagCount, TreeResponse } from './types';
+import type { AskProgress, AskResult, DocResponse, RecentDoc, SearchResponse, SiteConfig, SpaceInfo, Topic, TopicsResponse, TreeResponse } from './types';
 
 declare global {
   interface Window {
@@ -104,7 +104,7 @@ export const api = {
   tree: () => request<TreeResponse>('/tree'),
   doc: (path: string) => request<DocResponse>(`/docs/${encodePath(path)}`),
   recent: (limit = 8) => request<{ recent: RecentDoc[] }>(`/recent?limit=${limit}`),
-  tags: () => request<{ tags: TagCount[] }>('/tags'),
+  topics: (topic?: Topic) => request<TopicsResponse>(topic ? `/tags?${topic.kind}=${encodeURIComponent(topic.name)}` : '/tags'),
   search: (q: string, opts: { limit?: number; offset?: number; sort?: string } = {}) => {
     const params = new URLSearchParams({ q });
     if (opts.limit) params.set('limit', String(opts.limit));

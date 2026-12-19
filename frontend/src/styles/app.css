@@ -185,7 +185,7 @@ kbd {
   opacity: 0;
 }
 .side { padding-top: env(safe-area-inset-top); }
-.side-foot { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.side-foot { padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
 .topbar { min-height: calc(48px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
 .topbar > a { min-width: 0; }
 .side-row { text-align: start; }
@@ -271,11 +271,22 @@ kbd {
   flex-direction: column;
 }
 
-.memo-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+.memo-link::after { content: ""; position: absolute; inset: 0; }
+.memo-card .doc-tags, .memo-category { position: relative; z-index: 1; }
+.memo-category { display: flex; align-items: center; gap: 8px; min-width: 0; }
+a.memo-category:hover { color: var(--text); text-decoration: underline; }
+.tag, .tag-chip, .topics-title { overflow-wrap: anywhere; max-width: 100%; }
+.tag.category, .topics-title, .topics-back { display: flex; align-items: center; gap: 6px; }
+.tag.category { background: var(--selected); }
+.tag.category svg, .tag-chip svg, .topics-title svg { flex: none; }
+a.tag:hover { background: var(--hover); text-decoration: underline; }
+.topics-title { margin-bottom: 16px; gap: 10px; }
+.topics-title .small { flex: none; margin-left: auto; }
+.topics-back { margin-bottom: 14px; font-size: 13px; color: var(--text-3); }
+.topics-back:hover { color: var(--text); }
+.topics .tag-chip { padding: 7px 11px; }
+.topics .tag-count { font-variant-numeric: tabular-nums; }
+
 
 .dir-chips {
   display: flex;
@@ -910,7 +921,7 @@ body.mermaid-lock {
 
 .toc li a {
   display: block;
-  padding: 3.5px 10px;
+  padding: 3.5px 10px 3.5px calc(10px + var(--indent, 0px));
   margin-left: -1px;
   border-left: 2px solid transparent;
   color: var(--text-3);
@@ -932,18 +943,10 @@ body.mermaid-lock {
   font-weight: 500;
 }
 
-.toc-depth-3 a {
-  padding-left: 21px;
-}
-
-.toc-depth-4 a {
-  padding-left: 31px;
-}
-
-.toc-depth-5 a,
-.toc-depth-6 a {
-  padding-left: 41px;
-}
+.toc-depth-3 { --indent: 16px; }
+.toc-depth-4 { --indent: 32px; }
+.toc-depth-5 { --indent: 48px; }
+.toc-depth-6 { --indent: 64px; }
 
 /* ---------------------------------------------------------------- doc footer */
 
@@ -2664,6 +2667,7 @@ body.mermaid-lock {
 @keyframes icon-enter { from { rotate: -30deg; scale: .8; opacity: .4; } }
 @media (max-width: 380px) {
   .topbar > a { display: none; }
+  .topbar button { min-width: min(40px, (100vw - 16px) / 8); width: min(40px, (100vw - 16px) / 8); }
   .topbar-actions { gap: 0; }
 }
 @media (max-width: 767px) {

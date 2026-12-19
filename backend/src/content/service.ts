@@ -66,7 +66,37 @@ export interface TreeNode {
   hasMindmap?: boolean;
 }
 
+/** Browsing fallback only. Do not invent front matter or change search ranking. */
+export function browseCategory(meta: DocMeta): string {
+  const slash = meta.rel.indexOf('/');
+  return meta.category || (slash > 0 ? displayName(meta.rel.slice(0, slash)) : '未分类');
+}
+
+function buildTopics(docs: DocEntry[], spaceId: string) {
+  const tag = new Map<string, DocEntry[]>();
+  const category = new Map<string, DocEntry[]>();
+  const add = (index: Map<string, DocEntry[]>, key: string, doc: DocEntry) => {
+    const entries = index.get(key);
+    if (entries) entries.push(doc);
+    else index.set(key, [doc]);
+  };
+  for (const doc of docs) {
+    if (doc.meta.hidden || doc.meta.draft) continue;
+    for (const name of doc.meta.tags) add(tag, name, doc);
+    add(category, browseCategory(doc.meta), doc);
+  }
+  const summarize = (index: Map<string, DocEntry[]>) => [...index]
+    .map(([name, entries]) => ({ name, count: entries.length }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+  return {
+    tag, category,
+    tags: summarize(tag).map(({ name, count }) => ({ tag: name, count, spaces: [spaceId] })),
+    categories: summarize(category),
+  };
+}
+
 export interface SpaceSnapshot {
+  topics: ReturnType<typeof buildTopics>;
   spaceId: string;
   root: string;
   docs: DocEntry[];
@@ -185,6 +215,7 @@ export class ContentService {
       root,
       docs,
       byRel,
+      topics: buildTopics(docs, spaceId),
       tree,
       order: docs.map((d) => d.rel),
       scannedAt: Date.now(),
@@ -461,7 +492,7 @@ export class ContentService {
     }));
   }
 
-  async recent(limit: number, spaceIds?: string[]): Promise<{ spaceId: string; spaceName: string; path: string; title: string; description: string; updatedAt: string; tags: string[] }[]> {
+  async recent(limit: number, spaceIds?: string[]): Promise<{ spaceId: string; spaceName: string; path: string; title: string; description: string; updatedAt: string; tags: string[]; category: string }[]> {
     const spaces = this.spaces.filter((s) => !spaceIds || spaceIds.includes(s.id));
     const rows = await Promise.all(
       spaces.map(async (space) => {
@@ -481,6 +512,7 @@ export class ContentService {
             description: d.meta.description,
             updatedAt: d.meta.updatedAt,
             tags: d.meta.tags,
+            category: browseCategory(d.meta),
             mtimeMs: d.mtimeMs,
           }));
       }),
@@ -502,24 +534,17 @@ export class ContentService {
     return { spaces: rows, docs: rows.reduce((n, r) => n + r.docs, 0), bytes: rows.reduce((n, r) => n + r.bytes, 0) };
   }
 
-  async tags(spaceId?: string): Promise<{ tag: string; count: number; spaces: string[] }[]> {
-    const spaces = this.spaces.filter((s) => !spaceId || s.id === spaceId);
-    const counts = new Map<string, { count: number; spaces: Set<string> }>();
-    for (const space of spaces) {
-      const snap = await this.scan(space.id).catch(() => null);
-      if (!snap) continue;
-      for (const doc of snap.docs) {
-        for (const tag of doc.meta.tags) {
-          const cur = counts.get(tag) ?? { count: 0, spaces: new Set<string>() };
-          cur.count += 1;
-          cur.spaces.add(space.id);
-          counts.set(tag, cur);
-        }
-      }
-    }
-    return [...counts.entries()]
-      .map(([tag, v]) => ({ tag, count: v.count, spaces: [...v.spaces] }))
-      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'zh-Hans-CN'));
+  async topics(spaceId: string, filter?: { kind: 'tag' | 'category'; name: string }) {
+    const { topics } = await this.scan(spaceId);
+    const matches = filter ? topics[filter.kind].get(filter.name) ?? [] : [];
+    return {
+      tags: topics.tags,
+      categories: topics.categories,
+      docs: matches.map(({ rel, meta }) => ({
+        path: rel, title: meta.title, description: meta.description,
+        tags: meta.tags, category: browseCategory(meta), updatedAt: meta.updatedAt,
+      })),
+    };
   }
 
   /** Document list for indexing (raw body text read separately). */
@@ -593,7 +618,7 @@ export function metaFrom(rel: string, data: Record<string, unknown>, mtimeMs: nu
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
   };
-  const tags = toStringArray(data['tags'] ?? data['tag']);
+  const tags = [...new Set(toStringArray(data['tags'] ?? data['tag']))];
   const title = str(data['title']) || headingTitle || titleFromPath(rel);
   const updated = toDate(data['updated'] ?? data['updated_at'] ?? data['date']);
   const created = toDate(data['created'] ?? data['created_at']);
