@@ -78,25 +78,26 @@ export default function Shell({ route, children, asking }: { route: Route; child
     </a>
   );
   const actions = (
-    <nav className="topbar-actions flex items-center gap-1" aria-label="快捷操作">
+    <nav className="topbar-actions ms-auto flex items-center gap-1" aria-label="快捷操作">
       <Button variant="ghost" icon={<House />} aria-label="首页" title="首页" aria-current={route.name === 'home' ? 'page' : undefined} onClick={goHome} />
       {site.features.search && <Button variant="ghost" icon={<SearchIcon />} aria-label="搜索" title="搜索" onClick={() => openSearch()} />}
       {site.features.agent && <Button variant="ghost" className="agent-trigger" data-running={asking} icon={
         asking ? (
-          <SparklesIcon stroke="url(#agent-spectrum)" strokeWidth={2.4}>
+          <SparklesIcon stroke="url(#agent-spectrum)" strokeWidth={2.15}>
             <defs>
               <linearGradient id="agent-spectrum" gradientUnits="userSpaceOnUse" x1="1" y1="5" x2="23" y2="19">
-                <stop stopColor="#268aff" />
-                <stop offset=".33" stopColor="#8255ff" />
-                <stop offset=".67" stopColor="#ec4899" />
-                <stop offset="1" stopColor="#268aff" />
+                <stop stopColor="var(--star-blue)" />
+                <stop offset=".33" stopColor="var(--star-violet)" />
+                <stop offset=".67" stopColor="var(--star-teal)" />
+                <stop offset="1" stopColor="var(--star-blue)" />
               </linearGradient>
             </defs>
           </SparklesIcon>
         ) : <SparklesIcon />
       } aria-label={asking ? '正在回答，查看进度' : '向知识库提问'} title="向知识库提问" onClick={() => openAsk()} />}
       {site.features.favorites && <Button variant="ghost" className="favorite-trigger" icon={<BookmarkIcon />} data-count={count ? (count > 99 ? "99+" : count) : undefined} aria-label="我的收藏" title={`我的收藏（${count}）`} onClick={openFavorites} />}
-      {site.app.theme.allowSwitch && <Button variant="ghost" icon={dark ? <SunIcon key="sun" /> : <MoonIcon key="moon" />} aria-label={themeLabel} title={themeLabel} onClick={() => setTheme(dark ? 'light' : 'dark')} />}
+      {site.app.theme.allowSwitch && <Button variant="ghost" className="theme-trigger" icon={dark ? <SunIcon key="sun" /> : <MoonIcon key="moon" />} aria-label={themeLabel} title={themeLabel} onClick={() => setTheme(dark ? 'light' : 'dark')} />}
+      <div id="outline-slot" />
     </nav>
   );
   const sidebar = (
@@ -143,10 +144,7 @@ export default function Shell({ route, children, asking }: { route: Route; child
             <Button variant="ghost" icon={<MenuIcon />} aria-label="打开目录" onClick={() => setNavOpen(true)} />
             {brand}
           </>}
-          <div className="ms-auto flex items-center gap-1">
-            <div id="outline-slot" />
-            {actions}
-          </div>
+          {actions}
         </header>
         <main className="content">{children}</main>
 

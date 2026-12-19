@@ -355,19 +355,9 @@ kbd {
     transition: grid-template-columns var(--rail-motion), column-gap var(--rail-motion);
   }
   .doc-layout:has(> #page-rail[data-closed="true"]) {
-    grid-template-columns: minmax(0, var(--content-width)) 32px;
-    column-gap: 8px;
+    grid-template-columns: minmax(0, var(--content-width)) 0px;
+    column-gap: 0;
   }
-  #page-rail, .doc-layout .outline-toggle { grid-area: 1 / 2; }
-  .doc-layout .outline-toggle {
-    position: sticky;
-    top: 64px;
-    justify-self: end;
-    width: 32px;
-    height: 32px;
-    color: var(--text-3);
-  }
-  .doc-layout .outline-toggle:hover { color: var(--text); }
   #page-rail {
     width: 196px;
     transition: transform var(--rail-motion), opacity var(--rail-motion), visibility var(--rail-motion);
@@ -2670,7 +2660,7 @@ body.mermaid-lock {
 }
 
 .topbar-actions [aria-current="page"] { background: var(--hover); }
-.topbar-actions button:last-child svg { animation: icon-enter 220ms ease-out; }
+.theme-trigger svg { animation: icon-enter 220ms ease-out; }
 @keyframes icon-enter { from { rotate: -30deg; scale: .8; opacity: .4; } }
 @media (max-width: 380px) {
   .topbar > a { display: none; }
@@ -2681,18 +2671,42 @@ body.mermaid-lock {
   .favorite-card-foot .mono { display: none; }
   .answer-text { font-size: 15px; }
 }
-/* Phase-shift the gradient stops along the original Lucide strokes. */
+/* Keep the spectrum close to the foreground in both themes. */
+.agent-trigger[data-running="true"] {
+  --star-blue: color-mix(in srgb, var(--text) 38%, #759ddd);
+  --star-violet: color-mix(in srgb, var(--text) 32%, #9b83cd);
+  --star-teal: color-mix(in srgb, var(--text) 38%, #62aeaf);
+}
 @keyframes spectrum {
-  0%, 100% { stop-color: #268aff; }
-  25% { stop-color: #14b8ce; }
-  50% { stop-color: #ec4899; }
-  75% { stop-color: #8255ff; }
+  0%, 100% { stop-color: var(--star-blue); }
+  33% { stop-color: var(--star-violet); }
+  67% { stop-color: var(--star-teal); }
+}
+@keyframes star-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(.87) rotate(9deg); }
+}
+@keyframes star-twinkle {
+  0%, 70%, 100% { transform: scale(.78); opacity: .65; }
+  85% { transform: scale(1.1) rotate(35deg); opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #agent-spectrum stop { animation: spectrum 2.4s linear infinite; }
-  #agent-spectrum stop:nth-child(2) { animation-delay: -1.8s; }
+  #agent-spectrum stop { animation: spectrum 3.6s linear infinite; }
+  #agent-spectrum stop:nth-child(2) { animation-delay: -2.4s; }
   #agent-spectrum stop:nth-child(3) { animation-delay: -1.2s; }
-  #agent-spectrum stop:nth-child(4) { animation-delay: -.6s; }
+  .agent-trigger[data-running="true"] svg > path:first-of-type {
+    transform-origin: 12px 12px;
+    animation: star-breathe 2.8s ease-in-out infinite;
+  }
+  /* Both strokes of the small cross rotate around their shared center. */
+  .agent-trigger[data-running="true"] svg > path:not(:first-of-type) {
+    transform-origin: 20px 4px;
+    animation: star-twinkle 2.8s ease-in-out infinite;
+  }
+  .agent-trigger[data-running="true"] svg > circle {
+    transform-origin: 4px 20px;
+    animation: star-twinkle 2.8s ease-in-out -1.4s infinite;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

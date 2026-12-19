@@ -202,10 +202,13 @@ export default function Toc({ entries, depth, minDepth = 2, smoothScroll }: TocP
         <div className="toc-title">本页目录</div>
         {links(false)}
       </aside>
-      <Button variant="ghost" className="outline-toggle" icon={collapsed ? <PanelRightOpen /> : <PanelRightClose />}
-        aria-label={collapsed ? '展开本页目录' : '收起本页目录'}
-        title={collapsed ? '展开本页目录' : '收起本页目录'}
-        aria-controls="page-rail" aria-expanded={!collapsed} onClick={toggle} />
+      {slot && createPortal(
+        <Button variant="ghost" className="outline-toggle" icon={collapsed ? <PanelRightOpen /> : <PanelRightClose />}
+          aria-label={collapsed ? '展开本页目录' : '收起本页目录'}
+          title={collapsed ? '展开本页目录' : '收起本页目录'}
+          aria-controls="page-rail" aria-expanded={!collapsed} onClick={toggle} />,
+        slot,
+      )}
       <Drawer.Root side="bottom" open={open} onOpenChange={setOpen} onOpenChangeComplete={shown => {
         if (!shown && target.current) {
           jump(target.current);

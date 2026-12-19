@@ -115,10 +115,18 @@ async function main() {
   await client.send('Emulation.setDeviceMetricsOverride', { width: 1320, height: 800, mobile: false, deviceScaleFactor: 1 }, sessionId);
   await waitFor(`!!document.querySelector('[aria-label="收起文档目录"]')`);
   const toggleRail = label => client.evaluate(`document.querySelector('[aria-label="${label}"]').click()`, sessionId);
+  const toolbarAligned = `(() => {
+    const header = document.querySelector('.topbar');
+    const edge = header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
+    return Math.abs(document.querySelector('.topbar-actions').getBoundingClientRect().right - edge) < 1;
+  })()`;
+  check('outline toggle ends the toolbar', await waitFor(`document.querySelector('.topbar-actions .outline-toggle')?.getBoundingClientRect().right === document.querySelector('.topbar-actions').getBoundingClientRect().right`));
+  check('toolbar stays right-aligned with outline open', await waitFor(toolbarAligned));
   await toggleRail('收起文档目录');
   check('left tree closes independently', await waitFor(`document.querySelector('#document-rail').inert && document.querySelector('#page-rail').dataset.closed === 'false'`));
   await toggleRail('收起本页目录');
   check('both rails collapse', await waitFor(`getComputedStyle(document.querySelector('#page-rail')).visibility === 'hidden' && document.querySelector('#document-rail').inert`));
+  check('toolbar stays right-aligned with outline closed', await waitFor(toolbarAligned));
   await toggleRail('展开文档目录');
   await toggleRail('展开本页目录');
   check('both rails reopen', await waitFor(`!document.querySelector('#document-rail').inert && document.querySelector('#page-rail').dataset.closed === 'false'`));
