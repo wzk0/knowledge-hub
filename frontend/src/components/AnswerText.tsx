@@ -10,7 +10,7 @@ interface Props {
   citations: Citation[];
 }
 
-type Kind = 'paragraph' | 'heading' | 'fact' | 'inference' | 'missing' | 'code' | 'table' | 'list' | 'quote' | 'hr';
+type Kind = 'tip' | 'warning' | 'paragraph' | 'heading' | 'fact' | 'inference' | 'missing' | 'code' | 'table' | 'list' | 'quote' | 'hr';
 
 interface Piece {
   kind: Kind;
@@ -19,6 +19,7 @@ interface Piece {
   header?: string[];
   rows?: string[][];
   ordered?: boolean;
+  start?: number;
   items?: string[];
 }
 
@@ -41,10 +42,16 @@ const SECTION_LABELS = [
 ];
 
 const LABEL_RE = {
+  warning: /^(?:注意(?:事项)?|风险(?:提示)?|警告|重要)\s*[:：]\s*/,
+  tip: /^(?:提示|小贴士|建议|技巧)\s*[:：]\s*/,
   fact: /^\s*(?:[-*]\s*)?(?:事实|文档事实)\s*[:：]\s*/,
   inference: /^\s*(?:[-*]\s*)?推断\s*[:：]\s*/,
   missing: /^\s*(?:[-*]\s*)?(?:缺失|知识库未记录)\s*[:：]\s*/,
 };
+
+const callouts = {
+  tip: '提示', warning: '注意', fact: '事实', inference: '推断', missing: '缺失',
+} as const;
 
 const TABLE_SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/;
 const LIST_ITEM = /^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/;
@@ -125,7 +132,15 @@ function group(pieces: Piece[]): Section[] {
   }
   if (current.pieces.length) sections.push(current);
   const rank = { conclusion: 0, body: 1, missing: 2, evidence: 3 };
-  return sections.sort((a, b) => rank[a.kind] - rank[b.kind]);
+  sections.sort((a, b) => rank[a.kind] - rank[b.kind]);
+  const first = sections[0];
+  // Highlight only the lead, keeping long lists and media outside the summary.
+  if (first && (first.kind === 'conclusion' || !first.label) && first.pieces[0]?.kind === 'paragraph') {
+    const rest = first.pieces.splice(1);
+    first.kind = 'conclusion';
+    if (rest.length) sections.splice(1, 0, { label: '', kind: 'body', pieces: rest });
+  }
+  return sections;
 }
 
 function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, variant: 'body' | 'evidence') {
@@ -152,7 +167,7 @@ function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, v
           <li key={i}>{render(item)}</li>
         ));
         return piece.ordered ? (
-          <ol key={index} className="answer-steps">
+          <ol key={index} start={piece.start} className="answer-steps">
             {items}
           </ol>
         ) : (
@@ -175,15 +190,17 @@ function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, v
             {piece.content}
           </p>
         );
+      case 'tip':
+      case 'warning':
       case 'fact':
       case 'inference':
-      case 'missing':
+      case 'missing': {
         return (
-          <p key={index} className={`answer-line answer-line--${piece.kind}`}>
-            <span className="answer-badge">{piece.kind === 'fact' ? '事实' : piece.kind === 'inference' ? '推断' : '缺失'}</span>
-            <span>{render(piece.content ?? '')}</span>
-          </p>
+          <aside key={index} className="answer-note">
+            <strong>{callouts[piece.kind]}</strong> {render(piece.content ?? '')}
+          </aside>
         );
+      }
       default:
         return (
           <p key={index} className={variant === 'evidence' ? 'answer-line answer-line--muted' : 'answer-line'}>
@@ -235,14 +252,18 @@ function renderInline(content: string, onCite: (number: number) => void, numbers
     const raw = (match[1] ?? '').trim().replace(/^`|`$/g, '').replace(/^\.\//, '');
     const [path, anchor] = raw.split('#');
     const number = numbers.get(anchor ? `${path ?? ''}#${anchor}` : (path ?? '')) ?? numbers.get(path ?? '');
+    last = index + match[0].length;
     if (number !== undefined) {
+      const punctuation = /^[。！？，；、：,.!?]/.exec(content.slice(last))?.[0] ?? '';
+      last += punctuation.length;
       nodes.push(
-        <button key={`c${index}`} type="button" className="cite-ref" onClick={() => onCite(number)} title={raw} aria-label={`出处 ${number}: ${raw}`}>
-          {number}
-        </button>,
+        <span className="cite-unit" key={`c${index}`}>
+          <button type="button" className="cite-ref" onClick={() => onCite(number)} title={raw} aria-label={`出处 ${number}: ${raw}`}>
+            {number}
+          </button>{punctuation}
+        </span>,
       );
     }
-    last = index + match[0].length;
   }
   if (last < content.length) nodes.push(<Fragment key={`t${last}`}>{renderEmphasis(content.slice(last))}</Fragment>);
   return nodes;
@@ -254,7 +275,11 @@ function renderEmphasis(text: string): ReactNode {
   const tokens = text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).filter(Boolean);
   return tokens.map((token, index) => {
     if (token.startsWith('**') && token.endsWith('**')) return <strong key={index}>{token.slice(2, -2)}</strong>;
-    if (token.startsWith('`') && token.endsWith('`')) return <code key={index}>{token.slice(1, -1)}</code>;
+    if (token.startsWith('`') && token.endsWith('`')) {
+      const value = token.slice(1, -1);
+      return /^(Ctrl|Shift|Alt|Cmd|⌘|⌥|Enter|Esc)(?:\s*\+|$)/i.test(value)
+        ? <kbd key={index}>{value}</kbd> : <code key={index}>{value}</code>;
+    }
     return <Fragment key={index}>{token}</Fragment>;
   });
 }
@@ -337,23 +362,20 @@ function parse(text: string): Piece[] {
       continue;
     }
 
-    // 事实 / 推断 / 缺失
-    if (LABEL_RE.fact.test(trimmed)) {
+    // Normalize bold labels and common Markdown alert syntax without touching the body.
+    const note = trimmed.replace(/^>\s*/, '').replace(/^[-*]\s+/, '')
+      .replace(/^\*\*([^*]+?)\*\*([:：]?)/, (label, name, suffix) => suffix || /[:：]$/.test(name) ? name + suffix : label)
+      .replace(/^\[!(TIP|NOTE|IMPORTANT|WARNING|CAUTION)\]/i, (_, kind) =>
+        /tip|note/i.test(kind) ? '提示：' : '注意：');
+    const noteKind = (Object.keys(LABEL_RE) as (keyof typeof LABEL_RE)[]).find(kind => LABEL_RE[kind].test(note));
+    if (noteKind) {
       flush();
-      pieces.push({ kind: 'fact', content: trimmed.replace(LABEL_RE.fact, '') });
+      let content = note.replace(LABEL_RE[noteKind], '');
       i += 1;
-      continue;
-    }
-    if (LABEL_RE.inference.test(trimmed)) {
-      flush();
-      pieces.push({ kind: 'inference', content: trimmed.replace(LABEL_RE.inference, '') });
-      i += 1;
-      continue;
-    }
-    if (LABEL_RE.missing.test(trimmed)) {
-      flush();
-      pieces.push({ kind: 'missing', content: trimmed.replace(LABEL_RE.missing, '') });
-      i += 1;
+      if (trimmed.startsWith('>')) {
+        while (i < lines.length && /^\s*>/.test(lines[i]!)) content += '\n' + lines[i++]!.replace(/^\s*>\s?/, '');
+      }
+      pieces.push({ kind: noteKind, content: content.trim() });
       continue;
     }
 
@@ -403,7 +425,8 @@ function parse(text: string): Piece[] {
     // lists
     if (LIST_ITEM.test(line)) {
       flush();
-      const ordered = Boolean(LIST_ITEM.exec(line)?.[2]);
+      const start = LIST_ITEM.exec(line)?.[2];
+      const ordered = Boolean(start);
       const items: string[] = [];
       while (i < lines.length) {
         const current = lines[i] ?? '';
@@ -423,7 +446,7 @@ function parse(text: string): Piece[] {
         items.push(item);
         while (i < lines.length && !lines[i]?.trim()) i += 1;
       }
-      pieces.push({ kind: 'list', ordered, items });
+      pieces.push({ kind: 'list', ordered, start: ordered ? Number(start) : undefined, items });
       continue;
     }
 

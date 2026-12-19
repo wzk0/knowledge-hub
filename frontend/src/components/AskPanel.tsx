@@ -1,3 +1,4 @@
+import { BookOpen } from 'lucide-react';
 import AskProgressView from './AskProgressView';
 import ClearInput from './ClearInput';
 import { Button, Dialog } from '@usememos/ui';
@@ -306,9 +307,8 @@ export default function AskPanel({ busy, setBusy, hidden, initialQuery, onClose,
             </div>
           )}
 
-          {(busy || result || error) && <AskProgressView events={events} elapsed={elapsed} busy={busy} />}
-
           {result && <AskResultView result={result} onOpenHit={openHit} onSearch={onSearch} onCopy={copyAnswer} onClose={close} />}
+          {(busy || result || error) && <AskProgressView events={events} elapsed={elapsed} busy={busy} />}
         </div>
 
         <footer className="panel-foot">
@@ -338,6 +338,7 @@ function AskResultView({
   onCopy: () => void;
   onClose: () => void;
 }) {
+  const sources = useRef<HTMLElement>(null);
   const fallback = result.fallback;
   const cited = new Set(result.citations.map(doc => doc.path));
   const extra = result.usedDocuments.filter(doc => !cited.has(doc.path));
@@ -364,8 +365,14 @@ function AskResultView({
           <div className="answer-head">
             <span>回答</span>
             {result.cached && <span className="pill">缓存</span>}
-            {result.took > 0 && <span className="muted small">{Math.round(result.took / 1000)}s</span>}
+            {result.took > 0 && <span className="muted small">{(result.took / 1000).toFixed(1)} 秒</span>}
             <span className="spacer" />
+            {result.citations.length > 0 && (
+              <button type="button" className="source-jump" onClick={() => {
+                sources.current?.focus({ preventScroll: true });
+                sources.current?.scrollIntoView({ block: 'start' });
+              }}><BookOpen size={14} />{result.citations.length} 条引用</button>
+            )}
             <button type="button" className="icon-btn" onClick={onCopy} aria-label="复制回答" title="复制回答">
               <CopyIcon />
             </button>
@@ -377,8 +384,8 @@ function AskResultView({
       {!failed && result.message && <div className="notice info small">{result.message}</div>}
 
       {result.citations.length > 0 && (
-        <section className="answer-block">
-          <div className="answer-head">引用来源 · {result.citations.length}</div>
+        <section ref={sources} tabIndex={-1} className="answer-block answer-sources" aria-label="引用来源">
+          <div className="answer-head">引用来源</div>
           <ul className="cite-list">
             {result.citations.map((citation, index) => (
               <li key={`${citation.spaceId}:${citation.path}:${citation.anchor ?? ''}`}>
@@ -388,7 +395,7 @@ function AskResultView({
                     {citation.title}
                   </span>
                   <span className="cite-path">
-                    {citation.anchor || citation.path.split('/').slice(0, -1).join(' / ') || citation.spaceName}
+                    {(citation.anchor !== citation.title && citation.anchor) || citation.path.split('/').slice(0, -1).join(' / ') || citation.spaceName}
                   </span>
                 </button>
               </li>
