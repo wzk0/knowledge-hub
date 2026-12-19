@@ -164,6 +164,16 @@ async function main() {
     await client.send('Page.navigate', { url: BASE + DOC_PATH }, sessionId);
     await waitFor(`!!document.querySelector('.doc-body [data-pid]')`);
   }
+  const folderLink = '.doc-card .breadcrumbs a[href*="/d/"]';
+  if (await client.evaluate(`!!document.querySelector('${folderLink}')`, sessionId)) {
+    await client.evaluate(`document.querySelector('${folderLink}').click()`, sessionId);
+    check('folder breadcrumb opens a directory listing', await waitFor(`!!document.querySelector('.directory [data-entry]')`));
+    await client.send('Page.reload', {}, sessionId);
+    check('direct directory links survive reload', await waitFor(`!!document.querySelector('.directory [data-entry]') &&
+      !performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.includes('/api/v1/docs/'))`));
+    await client.send('Page.navigate', { url: BASE + DOC_PATH }, sessionId);
+    check('article opens after directory navigation', await waitFor(`!!document.querySelector('.doc-body [data-pid]')`));
+  }
   // --- global search panel -------------------------------------------------
   await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`, sessionId);
   check('search panel opens with Ctrl+K', await waitFor(`!!document.querySelector('.search-panel')`));

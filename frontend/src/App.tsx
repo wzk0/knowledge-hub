@@ -1,7 +1,7 @@
 import { Button, Dialog, Drawer } from '@usememos/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from './lib/api';
-import type { SiteConfig } from './lib/types';
+import type { SiteConfig, TreeResponse } from './lib/types';
 import { applyTheme, storedTheme, watchSystemTheme } from './lib/theme';
 import { useRoute } from './lib/router';
 import Shell from './components/Shell';
@@ -10,6 +10,7 @@ import AskPanel from './components/AskPanel';
 import FavoritesDrawer from './components/FavoritesDrawer';
 import Home from './pages/Home';
 import Topics from './pages/Topics';
+import Directory, { directoryTrail } from './pages/Directory';
 import DocPage from './pages/DocPage';
 import NotFound from './pages/NotFound';
 import { AlertIcon } from './components/Icons';
@@ -25,6 +26,14 @@ type Panel = 'none' | 'search' | 'ask';
 
 export default function App() {
   const route = useRoute();
+  const [tree, setTree] = useState<TreeResponse | null>();
+  useEffect(() => {
+    let active = true;
+    api.tree().then(data => { if (active) setTree(data); }).catch(() => { if (active) setTree(null); });
+    return () => { active = false; };
+  }, []);
+  // Existing /d links can name a folder. Resolve them against the same tree as the sidebar.
+  const trail = route.name === 'doc' && tree ? directoryTrail(tree.tree, route.path) : [];
   const [site, setSite] = useState<SiteConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -170,10 +179,11 @@ export default function App() {
   return (
     <SiteContext.Provider value={site}>
       <AppContext.Provider value={contextValue}>
-        <Shell route={route} asking={asking}>
+        <Shell tree={tree ?? null} route={route} asking={asking}>
           {route.name === 'home' && <Home />}
           {route.name === 'topics' && (site.features.tags ? <Topics key={JSON.stringify(route.topic)} topic={route.topic} /> : <NotFound />)}
-          {route.name === 'doc' && <DocPage path={route.path} />}
+          {route.name === 'doc' && (tree === undefined ? <div className="page" role="status">正在加载…</div>
+            : trail.length ? <Directory trail={trail} /> : <DocPage path={route.path} />)}
           {route.name === 'notfound' && <NotFound />}
         </Shell>
         <Dialog.Root open={panel === 'search'} onOpenChange={(open) => { if (!open) setPanel('none'); }}>

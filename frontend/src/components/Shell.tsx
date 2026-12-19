@@ -6,7 +6,7 @@ import useSidebarWidth from '../memos/useSidebarWidth';
 import { sidebarSurfaceVariants } from '../memos/sidebar-layout';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ReactNode } from 'react';
-import { api, href } from '../lib/api';
+import { href } from '../lib/api';
 import { navigate, type Route } from '../lib/router';
 import { useApp, useSite } from '../lib/app-context';
 import type { TreeResponse } from '../lib/types';
@@ -15,26 +15,12 @@ import { BookmarkIcon, CloseIcon, MenuIcon, MoonIcon, SearchIcon, SparklesIcon, 
 import { onThemeChange, setTheme } from '../lib/theme';
 import { favoritesDb, onFavoritesChanged } from '../lib/favorites';
 
-export default function Shell({ route, children, asking }: { route: Route; children: ReactNode; asking: boolean }) {
+export default function Shell({ route, children, asking, tree }: { tree: TreeResponse | null; route: Route; children: ReactNode; asking: boolean }) {
   const site = useSite();
   const { openSearch, openAsk, openFavorites, navOpen, setNavOpen } = useApp();
-  const [tree, setTree] = useState<TreeResponse | null>(null);
   const [count, setCount] = useState(0);
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
   useEffect(() => onThemeChange((_, resolved) => setDark(resolved === 'dark')), []);
-
-  useEffect(() => {
-    let alive = true;
-    api
-      .tree()
-      .then((data) => {
-        if (alive) setTree(data);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   useEffect(() => {
     let alive = true;

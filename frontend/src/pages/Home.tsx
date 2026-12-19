@@ -4,7 +4,7 @@ import { MEMO_CARD_BASE_CLASSES } from '../memos/constants';
 import DocCards from '../components/DocCards';
 import { TopicLink } from '../components/TopicLinks';
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../lib/api';
+import { api, docHref } from '../lib/api';
 import { navigate } from '../lib/router';
 import { useApp, useSite } from '../lib/app-context';
 import type { RecentDoc, TagCount, TreeResponse } from '../lib/types';
@@ -44,7 +44,6 @@ export default function Home() {
 
   const docs = tree?.docs.length ?? site.stats?.docs ?? 0;
   const dirs = (tree?.tree ?? []).filter((node) => node.type === 'dir');
-  const openDoc = (path: string) => navigate(`d/${path.split('/').map(encodeURIComponent).join('/')}`);
 
   return (
     <div className="page">
@@ -95,7 +94,7 @@ export default function Home() {
           </div>
           <div className="dir-chips">
             {dirs.map((dir) => (
-              <button key={dir.path} type="button" className="dir-chip" onClick={() => openDoc(firstDocPath(dir) ?? dir.path)}>
+              <button key={dir.path} type="button" className="dir-chip" onClick={() => navigate(docHref(dir.path))}>
                 <span className="dir-chip-name">{dir.title}</span>
                 <span className="dir-chip-count">{dir.childCount ?? 0}</span>
               </button>
@@ -127,13 +126,4 @@ export default function Home() {
       )}
     </div>
   );
-}
-
-function firstDocPath(node: import('../lib/types').TreeNode): string | null {
-  if (node.type === 'doc') return node.path;
-  for (const child of node.children ?? []) {
-    const found = firstDocPath(child);
-    if (found) return found;
-  }
-  return null;
 }

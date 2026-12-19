@@ -1,7 +1,7 @@
 import { TopicBadges } from '../components/TopicLinks';
 import { Button } from '@usememos/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api, href } from '../lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, api, href, encodePath } from '../lib/api';
 import { navigate } from '../lib/router';
 import { useApp, useSite } from '../lib/app-context';
 import type { DocResponse } from '../lib/types';
@@ -110,10 +110,6 @@ export default function DocPage({ path }: { path: string }) {
     recordVisit({ spaceId: 'main', spaceName: site.space.name, path: data.doc.path, title: data.doc.title });
   }, [data, site.app.title, site.space.name]);
 
-  const breadcrumbClick = useCallback((target: string) => {
-    navigate(target);
-  }, []);
-
   if (!data && !error) {
     return (
       <div className="doc-layout">
@@ -171,10 +167,11 @@ export default function DocPage({ path }: { path: string }) {
                     <span className="current">{crumb.name}</span>
                   ) : (
                     <a
-                      href={href(crumb.path)}
+                      href={href(encodePath(crumb.path))}
                       onClick={(event) => {
+                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                         event.preventDefault();
-                        breadcrumbClick(crumb.path);
+                        navigate(event.currentTarget.href);
                       }}
                     >
                       {crumb.type === 'space' ? '首页' : crumb.name}
