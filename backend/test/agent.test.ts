@@ -246,3 +246,30 @@ test('writeFile helper is usable for agent fixtures', async () => {
   assert.equal(await fsp.readFile(path.join(dir, 'a.txt'), 'utf8'), 'x');
   await fsp.rm(dir, { recursive: true, force: true });
 });
+
+test('streamed ask exposes authorized retrieval stages and counts without raw Pi events', async (t) => {
+  const { exe, env } = await fakePi();
+  const events = [
+    { type: 'tool_execution_start', toolName: 'grep', args: { pattern: 'private-arguments' } },
+    { type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: 'private-thinking' } },
+    { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '输出' } },
+  ].map(event => JSON.stringify(event)).join('\n');
+  const fixture = await createFixture({
+    config: agentConfig(exe, { ...env, FAKE_PI_ANSWER: events + '\n' + EVENT('结论：可定位。[来源: Guide/01-全文搜索.md]') }),
+  });
+  t.after(() => fixture.close());
+  const res = await fetch(fixture.url + '/api/v1/agent/ask', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+    body: JSON.stringify({ question: '全文搜索' }),
+  });
+  assert.match(res.headers.get('content-type') ?? '', /ndjson/);
+  const data = await res.text();
+  assert.doesNotMatch(data, /private-|FAKE_PI|thinking_delta/);
+  assert.ok(!data.includes(fixture.root));
+  const lines = data.trim().split('\n').map(line => JSON.parse(line));
+  const final = lines.pop();
+  assert.deepEqual(lines.map(line => line.progress.stage), ['searching', 'reading', 'generating', 'tool', 'writing', 'verifying']);
+  assert.equal(lines[2].progress.documents[0].directory, 'Guide');
+  assert.equal(lines[4].progress.characters, 2);
+  assert.equal(final.result.citations.length, 1);
+});

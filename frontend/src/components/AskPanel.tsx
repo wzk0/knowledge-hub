@@ -1,3 +1,4 @@
+import AskProgressView from './AskProgressView';
 import ClearInput from './ClearInput';
 import { Button, Dialog } from '@usememos/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -5,12 +6,14 @@ import { ApiError, api } from '../lib/api';
 import { loadAskSnapshot, patchAskSnapshot } from '../lib/askStore';
 import { goToJump } from '../lib/jump';
 import { useApp, useSite } from '../lib/app-context';
-import type { AskResult, SearchHit } from '../lib/types';
+import type { AskProgress, AskResult, SearchHit } from '../lib/types';
 import AnswerText from './AnswerText';
 import { AlertIcon, ArrowRight, CloseIcon, CopyIcon, SearchIcon, SparklesIcon } from './Icons';
 
 interface Props {
   hidden: boolean;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
   initialQuery: string;
   onClose: () => void;
   onSearch: (keyword: string) => void;
@@ -36,13 +39,13 @@ function saveQuestion(question: string): void {
 
 type Health = { enabled: boolean; available: boolean; version: string | null; reason: string | null; provider: string };
 
-export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Props) {
+export default function AskPanel({ busy, setBusy, hidden, initialQuery, onClose, onSearch }: Props) {
   const site = useSite();
   const { toast } = useApp();
   const saved = loadAskSnapshot();
   const [question, setQuestion] = useState(initialQuery || saved.question);
   const [result, setResult] = useState<AskResult | null>(saved.result);
-  const [busy, setBusy] = useState(false);
+  const [events, setEvents] = useState<AskProgress[]>([]);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(saved.error);
   const [health, setHealth] = useState<Health | null>(null);
@@ -135,7 +138,7 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
     if (!area) return;
     area.style.height = 'auto';
     area.style.height = `${Math.min(area.scrollHeight, 168)}px`;
-  }, [question]);
+  }, [question, hidden]);
 
   const close = useCallback(() => {
     // Hiding the dialog must not cancel the request: the answer is kept for the
@@ -150,11 +153,20 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    setEvents([]);
+    setElapsed(0);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    patchAskSnapshot({ scrollTop: 0 });
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const data = await api.ask(trimmed, controller.signal);
+      const data = await api.ask(trimmed, controller.signal, event => {
+        if (controller.signal.aborted) return;
+        setEvents(prev => [...prev.filter(item => item.stage !== event.stage ||
+          (item.stage === 'tool' && event.stage === 'tool' && item.tool !== event.tool)), event]);
+      });
+      if (controller.signal.aborted) return;
       setResult(data);
       saveQuestion(trimmed);
       setRecent(loadQuestions());
@@ -164,7 +176,7 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
-  }, [question, busy]);
+  }, [question, busy, setBusy]);
 
   const cancel = () => {
     abortRef.current?.abort();
@@ -236,7 +248,7 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
             <span className="spacer" />
             {busy ? (
               <Button variant="neutral" type="button" className="btn ghost small" onClick={cancel}>
-                取消（{elapsed}s）
+                取消
               </Button>
             ) : (
               <Button icon={<SparklesIcon />} variant="primary" type="button" className="btn primary small" onClick={() => void ask()} disabled={!canAsk}>
@@ -291,19 +303,11 @@ export default function AskPanel({ hidden, initialQuery, onClose, onSearch }: Pr
               ) : (
                 <p className="muted">用自然语言描述问题，系统只在授权的知识空间里检索，并给出带出处的回答。</p>
               )}
-              <p className="ask-hint muted small">回答会区分事实 / 推断 / 缺失，数字标记对应下方出处。</p>
+              <p className="ask-hint muted small">点击回答中的数字可查看引用原文。</p>
             </div>
           )}
 
-          {busy && (
-            <div className="ask-loading">
-              <span className="spinner" />
-              <div>
-                <strong>正在检索并整理…</strong>
-                <p className="muted small">已用时 {elapsed}s</p>
-              </div>
-            </div>
-          )}
+          {busy && <AskProgressView events={events} elapsed={elapsed} />}
 
           {result && <AskResultView result={result} onOpenHit={openHit} onSearch={onSearch} onCopy={copyAnswer} onClose={close} />}
         </div>
@@ -335,8 +339,9 @@ function AskResultView({
   onCopy: () => void;
   onClose: () => void;
 }) {
-  const site = useSite();
   const fallback = result.fallback;
+  const cited = new Set(result.citations.map(doc => doc.path));
+  const extra = result.usedDocuments.filter(doc => !cited.has(doc.path));
   const failed = result.status !== 'ok';
   const label = useMemo(() => statusLabel(result.status), [result.status]);
 
@@ -366,7 +371,7 @@ function AskResultView({
               <CopyIcon />
             </button>
           </div>
-          <AnswerText text={result.answer} citations={result.citations} />
+          <AnswerText onClose={onClose} text={result.answer} citations={result.citations} />
         </section>
       )}
 
@@ -374,7 +379,7 @@ function AskResultView({
 
       {result.citations.length > 0 && (
         <section className="answer-block">
-          <div className="answer-head">出处（已校验）</div>
+          <div className="answer-head">引用来源 · {result.citations.length}</div>
           <ul className="cite-list">
             {result.citations.map((citation, index) => (
               <li key={`${citation.spaceId}:${citation.path}:${citation.anchor ?? ''}`}>
@@ -384,8 +389,7 @@ function AskResultView({
                     {citation.title}
                   </span>
                   <span className="cite-path">
-                    {citation.spaceName} · {citation.path}
-                    {citation.anchor ? `#${citation.anchor}` : ''}
+                    {citation.anchor || citation.path.split('/').slice(0, -1).join(' / ') || citation.spaceName}
                   </span>
                 </button>
               </li>
@@ -394,11 +398,11 @@ function AskResultView({
         </section>
       )}
 
-      {result.usedDocuments.length > 0 && (
-        <section className="answer-block">
-          <div className="answer-head">参考文档</div>
+      {extra.length > 0 && (
+        <details className="answer-evidence">
+          <summary>其他参考文档 · {extra.length}</summary>
           <ul className="used-list">
-            {result.usedDocuments.slice(0, site.ui.relatedLimit + 4).map((doc) => (
+            {extra.map((doc) => (
               <li key={`${doc.spaceId}:${doc.path}`}>
                 <button type="button" onClick={() => { onClose(); goToJump({ pid: null, anchor: null }, doc.url); }}>
                   {doc.title}
@@ -407,7 +411,7 @@ function AskResultView({
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
 
       {fallback && fallback.hits.length > 0 && (

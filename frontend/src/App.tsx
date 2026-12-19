@@ -26,6 +26,7 @@ export default function App() {
   const route = useRoute();
   const [site, setSite] = useState<SiteConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const [panel, setPanel] = useState<Panel>('none');
   const [panelQuery, setPanelQuery] = useState('');
   const [favoritesOpen, setFavoritesOpen] = useState(false);
@@ -168,7 +169,7 @@ export default function App() {
   return (
     <SiteContext.Provider value={site}>
       <AppContext.Provider value={contextValue}>
-        <Shell route={route}>
+        <Shell route={route} asking={asking}>
           {route.name === 'home' && <Home />}
           {route.name === 'doc' && <DocPage path={route.path} />}
           {route.name === 'notfound' && <NotFound />}
@@ -187,6 +188,7 @@ export default function App() {
           </Dialog.Popup>
         </Dialog.Root>
         <AskPanel
+          busy={asking} setBusy={setAsking}
           hidden={panel !== 'ask'}
           initialQuery={panelQuery}
           onClose={() => setPanel('none')}

@@ -305,6 +305,28 @@ export function buildApiRouter(runtime: Runtime): Router {
       res.on('close', () => {
         if (!res.writableEnded) controller.abort();
       });
+      if (req.get('accept')?.includes('application/x-ndjson')) {
+        res.set({
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Cache-Control': 'no-store, no-transform',
+          'X-Accel-Buffering': 'no',
+        });
+        res.flushHeaders();
+        try {
+          const result = await runtime.agent.ask({
+            question,
+            signal: controller.signal,
+            onProgress: progress => {
+              if (!res.destroyed && !res.writableNeedDrain) res.write(JSON.stringify({ type: 'progress', progress }) + '\n');
+            },
+          });
+          if (!res.destroyed) res.end(JSON.stringify({ type: 'result', result }) + '\n');
+        } catch (err) {
+          if (!res.destroyed) res.end();
+          throw err;
+        }
+        return;
+      }
       const result = await runtime.agent.ask({ question, signal: controller.signal });
       if (result.status === 'busy') throw tooManyRequests('智能检索任务已满，请稍后再试');
       res.json(result);

@@ -7,7 +7,7 @@ npm test                                          # 后端全部单测/集成测
 npm --prefix backend test                         # 同上
 node --test --test-timeout=30000 'backend/test/*.test.ts'
 node scripts/e2e.mjs http://127.0.0.1:8080        # 浏览器端到端（需 google-chrome）
-KH_E2E_ASK=1 node scripts/e2e.mjs                 # 额外跑一次真实 Agent 提问（校验表格/引用/事实标注）
+KH_E2E_ASK=1 node scripts/e2e.mjs                 # 额外跑一次真实 Agent 提问（校验表格/引用/回答正文）
 ```
 
 后端测试使用真实文件系统（临时目录）、真实 HTTP 服务（随机端口）、真实 `git`（本地 bare 远端）与一个假的 `pi` 可执行脚本，不使用 mock 数据冒充功能。
@@ -35,7 +35,7 @@ KH_E2E_ASK=1 node scripts/e2e.mjs                 # 额外跑一次真实 Agent 
 - 选中正文出现悬浮「收藏」按钮 → 点击 → toast → IndexedDB 计数 ≥1
 - `/api/v1/favorites` 返回 404（服务端无收藏接口）
 - 收藏抽屉列出条目、引文保留、导出按钮存在、点击「定位」高亮原文段落
-- `KH_E2E_ASK=1`：真实提问返回回答、行内引用、已校验出处、**Markdown 表格渲染**、事实/推断/缺失标注
+- `KH_E2E_ASK=1`：真实提问返回回答、行内引用、已校验出处、**Markdown 表格渲染**、回答正文
 - 手工/CDP 复核：剪贴板复制得到 `KHFAV1.<crc32>.<base64url>`，粘贴后重复项被正确跳过；点击 TOC 后滚动全程高亮停在目标项（不再逐条扫过）；侧栏 hover 预取后切文档不出现骨架屏；侧栏选中行的竖条指示器；提问面板关闭再打开后问题、回答、滚动位置均保留
 
 默认使用仓库内的 `knowledge/README.md` 和检索词「段落定位」。如需更换测试文档，在站点 URL 后依次传入文档路由和正文中的短语。启用 Pi 后会额外检查提问面板。

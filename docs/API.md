@@ -125,6 +125,8 @@
 ```
 
 ### `POST /agent/ask`
+可选请求头 `Accept: application/x-ndjson` 启用逐行进度。每行是 `{ "type": "progress", "progress": { "stage": "searching" } }` 或最终的 `{ "type": "result", "result": ... }`。进度包括排队、检索、命中数、最多六篇入选文档的目录和标题、Pi 实际报告的只读工具名与已生成字符数、引用校验。缓存命中可直接返回结果。普通 JSON 请求保持原有格式，客户端也兼容未开启流式输出的站点。
+
 请求：`{ "question": "文档无法检索怎么排查？" }`
 ```json
 {

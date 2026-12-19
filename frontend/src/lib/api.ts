@@ -3,7 +3,7 @@
  * (window.__KH__) so the SPA works behind a reverse-proxy sub-path; in Vite dev
  * the fallback points at the proxied /api/v1.
  */
-import type { AskResult, DocResponse, RecentDoc, SearchResponse, SiteConfig, SpaceInfo, TagCount, TreeResponse } from './types';
+import type { AskProgress, AskResult, DocResponse, RecentDoc, SearchResponse, SiteConfig, SpaceInfo, TagCount, TreeResponse } from './types';
 
 declare global {
   interface Window {
@@ -71,6 +71,33 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false)
   return data as T;
 }
 
+async function ask(question: string, signal: AbortSignal, onProgress: (event: AskProgress) => void): Promise<AskResult> {
+  const res = await fetch(apiBase() + '/agent/ask', {
+    method: 'POST', signal, body: JSON.stringify({ question }),
+    headers: { Accept: 'application/x-ndjson', 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(res.status, 'ASK_FAILED', body?.error?.message ?? '提问失败');
+  }
+  if (!res.headers.get('Content-Type')?.includes('application/x-ndjson')) return res.json();
+  const reader = res.body?.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const lines = (buffer + value).split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const event = JSON.parse(line);
+      if (event.type === 'progress') onProgress(event.progress);
+      if (event.type === 'result') return event.result;
+    }
+  }
+  throw new ApiError(502, 'INTERRUPTED', '回答传输中断，请重试');
+}
+
 export const api = {
   site: () => request<SiteConfig>('/site'),
   space: () => request<{ space: SpaceInfo }>('/space'),
@@ -85,8 +112,7 @@ export const api = {
     if (opts.sort) params.set('sort', opts.sort);
     return request<SearchResponse>(`/search?${params.toString()}`);
   },
-  ask: (question: string, signal?: AbortSignal) =>
-    request<AskResult>('/agent/ask', { method: 'POST', body: JSON.stringify({ question }), signal }),
+  ask,
   agentHealth: () => request<{ enabled: boolean; available: boolean; provider: string; version: string | null; reason: string | null }>('/agent/health'),
   status: () => request<Record<string, unknown>>('/status'),
 };

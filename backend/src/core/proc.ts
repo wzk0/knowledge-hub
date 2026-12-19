@@ -12,6 +12,7 @@ export interface RunOptions {
   maxOutputBytes?: number;
   signal?: AbortSignal;
   stdin?: string;
+  onStdout?: (chunk: string) => void;
 }
 
 export interface RunResult {
@@ -89,11 +90,14 @@ export function runCommand(command: string, args: string[], options: RunOptions 
         truncated = true;
         return;
       }
-      if (target === 'out') stdout += chunkContent;
+      if (target === 'out') {
+        stdout += chunkContent;
+        options.onStdout?.(chunkContent);
+      }
       else stderr += chunkContent;
     };
 
-    child.stdout?.on('data', (chunk: Buffer) => append(chunk.toString('utf8'), 'out'));
+    child.stdout?.setEncoding('utf8').on('data', (chunk: string) => append(chunk, 'out'));
     child.stderr?.on('data', (chunk: Buffer) => append(chunk.toString('utf8'), 'err'));
     child.on('error', (err) => {
       stderr += `\n${err.message}`;

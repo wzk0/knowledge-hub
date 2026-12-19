@@ -12,7 +12,7 @@ import type { Logger } from '../core/logger.ts';
 import { ContentService } from '../content/service.ts';
 import { SearchIndex, type SearchHit, type SearchResponse } from '../search/index.ts';
 import { tokenizeQuery } from '../search/tokenizer.ts';
-import { AgentError, PiAgentProvider, agentWorkdir, type AgentDetection, type AgentProvider } from './provider.ts';
+import { AgentError, PiAgentProvider, agentWorkdir, type AgentDetection, type AgentProvider, type PiProgress } from './provider.ts';
 
 export type AskStatus = 'ok' | 'disabled' | 'unavailable' | 'timeout' | 'cancelled' | 'error' | 'busy';
 
@@ -47,7 +47,13 @@ export interface AskResult {
   cached: boolean;
 }
 
+export type AskProgress = PiProgress
+  | { stage: 'queued' | 'searching' | 'verifying' }
+  | { stage: 'reading'; total: number }
+  | { stage: 'generating'; count: number; documents: { title: string; directory: string }[] };
+
 export interface AskInput {
+  onProgress?: (event: AskProgress) => void;
   question: string;
   signal?: AbortSignal;
 }
@@ -216,6 +222,8 @@ export class AgentService {
     }
 
     try {
+      if (input.signal?.aborted) return this.result('cancelled', fallback, '已取消', started);
+      if (this.running >= this.agentConfig.max_concurrency) input.onProgress?.({ stage: 'queued' });
       await this.acquire(input.signal);
     } catch (err) {
       const kind = (err as AgentError).message === 'busy' ? 'busy' : 'cancelled';
@@ -226,7 +234,8 @@ export class AgentService {
     const workdir = agentWorkdir(this.agentConfig.pi.working_directory, jobId);
     try {
       if (input.signal?.aborted) return this.result('cancelled', fallback, '已取消', started);
-      const retrieval = await this.buildContext(question, spaceIds);
+      input.onProgress?.({ stage: 'searching' });
+      const retrieval = await this.buildContext(question, spaceIds, input.onProgress);
       if (retrieval.documents.length === 0) {
         const result = this.result('ok', fallback, null, started);
         result.answer = '知识库中没有找到与该问题相关的文档，因此无法给出有依据的回答。可以换一个关键词，或先在知识库中补充相关资料。';
@@ -245,6 +254,14 @@ export class AgentService {
         '',
         '请只依据上面的片段回答；每条事实后用 [来源: 空间/路径#锚点] 标注。不要尝试读取文件或调用工具。',
       ].join('\n');
+      input.onProgress?.({
+        stage: 'generating',
+        count: retrieval.documents.length,
+        documents: retrieval.documents.slice(0, 6).map(doc => ({
+          title: doc.title,
+          directory: doc.path.split('/').slice(0, -1).join(' / '),
+        })),
+      });
       const answer = await (this.provider as AgentProvider).ask({
         question: prompt,
         systemPrompt,
@@ -253,8 +270,10 @@ export class AgentService {
         timeoutMs: Math.min(this.agentConfig.pi.timeout, this.agentConfig.default_timeout),
         maxOutputChars: Math.min(this.agentConfig.pi.max_output_length, this.agentConfig.max_output_length),
         signal: input.signal,
+        onProgress: input.onProgress,
         model: this.agentConfig.pi.model || undefined,
       });
+      input.onProgress?.({ stage: 'verifying' });
       const citations = this.verifyCitations(answer.text, retrieval.documents);
       const result: AskResult = {
         status: 'ok',
@@ -289,7 +308,7 @@ export class AgentService {
   }
 
   /** Retrieval + prompt context. Only authorized spaces are read. */
-  private async buildContext(question: string, spaceIds: string[]): Promise<{
+  private async buildContext(question: string, spaceIds: string[], report?: AskInput['onProgress']): Promise<{
     contextText: string;
     documents: { spaceId: string; path: string; title: string; url: string; score: number; spaceName: string }[];
   }> {
@@ -297,6 +316,7 @@ export class AgentService {
     const terms = parsed.terms.slice(0, 24);
     const search = this.index.query(question, { spaceIds, limit: this.agentConfig.knowledge.max_documents + 10 });
     const hits: SearchHit[] = search.hits;
+    report?.({ stage: 'reading', total: search.total });
     const perDocBudget = Math.max(600, Math.floor(this.agentConfig.knowledge.max_context_chars / Math.max(1, Math.min(hits.length, this.agentConfig.knowledge.max_documents))));
     const documents: { spaceId: string; path: string; title: string; url: string; score: number; spaceName: string }[] = [];
     const blocks: string[] = [];

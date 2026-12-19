@@ -1,10 +1,9 @@
 import { Button, Drawer } from '@usememos/ui';
 import { useRail } from '../lib/useRail';
-import { Library, PanelsTopLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { House, PanelsTopLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import SidebarResizeHandle from '../memos/SidebarResizeHandle';
 import useSidebarWidth from '../memos/useSidebarWidth';
 import { sidebarSurfaceVariants } from '../memos/sidebar-layout';
-import { sidebarRowStateClasses } from '../memos/SidebarRow';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ReactNode } from 'react';
 import { api, href } from '../lib/api';
@@ -12,16 +11,17 @@ import { navigate, type Route } from '../lib/router';
 import { useApp, useSite } from '../lib/app-context';
 import type { TreeResponse } from '../lib/types';
 import Sidebar from './Sidebar';
-import { BookmarkIcon, CloseIcon, MenuIcon, MoonIcon, SearchIcon, SparklesIcon, SunIcon, SystemIcon } from './Icons';
-import { applyTheme, storedTheme, type ThemeChoice } from '../lib/theme';
+import { BookmarkIcon, CloseIcon, MenuIcon, MoonIcon, SearchIcon, SparklesIcon, SunIcon } from './Icons';
+import { onThemeChange, setTheme } from '../lib/theme';
 import { favoritesDb, onFavoritesChanged } from '../lib/favorites';
 
-export default function Shell({ route, children }: { route: Route; children: ReactNode }) {
+export default function Shell({ route, children, asking }: { route: Route; children: ReactNode; asking: boolean }) {
   const site = useSite();
   const { openSearch, openAsk, openFavorites, navOpen, setNavOpen } = useApp();
   const [tree, setTree] = useState<TreeResponse | null>(null);
   const [count, setCount] = useState(0);
-  const [theme, setTheme] = useState<ThemeChoice>(() => storedTheme());
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
+  useEffect(() => onThemeChange((_, resolved) => setDark(resolved === 'dark')), []);
 
   useEffect(() => {
     let alive = true;
@@ -52,14 +52,7 @@ export default function Shell({ route, children }: { route: Route; children: Rea
     };
   }, []);
 
-  const cycleTheme = () => {
-    const order: ThemeChoice[] = ['system', 'light', 'dark'];
-    const next = order[(order.indexOf(theme) + 1) % order.length] ?? 'system';
-    setTheme(next);
-    applyTheme(next);
-    localStorage.setItem('kh.theme', next);
-  };
-  const ThemeIcon = theme === 'light' ? SunIcon : theme === 'dark' ? MoonIcon : SystemIcon;
+  const themeLabel = dark ? '切换到浅色模式' : '切换到暗色模式';
   const currentPath = route.name === 'doc' ? route.path : null;
   const goHome = () => {
     navigate('');
@@ -86,10 +79,24 @@ export default function Shell({ route, children }: { route: Route; children: Rea
   );
   const actions = (
     <nav className="topbar-actions flex items-center gap-1" aria-label="快捷操作">
+      <Button variant="ghost" icon={<House />} aria-label="首页" title="首页" aria-current={route.name === 'home' ? 'page' : undefined} onClick={goHome} />
       {site.features.search && <Button variant="ghost" icon={<SearchIcon />} aria-label="搜索" title="搜索" onClick={() => openSearch()} />}
-      {site.features.agent && <Button variant="ghost" icon={<SparklesIcon />} aria-label="向知识库提问" title="向知识库提问" onClick={() => openAsk()} />}
+      {site.features.agent && <Button variant="ghost" className="agent-trigger" data-running={asking} icon={
+        asking ? (
+          <SparklesIcon stroke="url(#agent-spectrum)" strokeWidth={2.4}>
+            <defs>
+              <linearGradient id="agent-spectrum" gradientUnits="userSpaceOnUse" x1="1" y1="5" x2="23" y2="19">
+                <stop stopColor="#268aff" />
+                <stop offset=".33" stopColor="#8255ff" />
+                <stop offset=".67" stopColor="#ec4899" />
+                <stop offset="1" stopColor="#268aff" />
+              </linearGradient>
+            </defs>
+          </SparklesIcon>
+        ) : <SparklesIcon />
+      } aria-label={asking ? '正在回答，查看进度' : '向知识库提问'} title="向知识库提问" onClick={() => openAsk()} />}
       {site.features.favorites && <Button variant="ghost" className="favorite-trigger" icon={<BookmarkIcon />} data-count={count ? (count > 99 ? "99+" : count) : undefined} aria-label="我的收藏" title={`我的收藏（${count}）`} onClick={openFavorites} />}
-      {site.app.theme.allowSwitch && <Button variant="ghost" icon={<ThemeIcon />} aria-label="切换主题" title="切换主题" onClick={cycleTheme} />}
+      {site.app.theme.allowSwitch && <Button variant="ghost" icon={dark ? <SunIcon key="sun" /> : <MoonIcon key="moon" />} aria-label={themeLabel} title={themeLabel} onClick={() => setTheme(dark ? 'light' : 'dark')} />}
     </nav>
   );
   const sidebar = (
@@ -101,12 +108,7 @@ export default function Shell({ route, children }: { route: Route; children: Rea
           : <Button variant="ghost" icon={<PanelLeftClose />} aria-label="收起文档目录" title="收起文档目录"
               aria-controls="document-rail" aria-expanded={!collapsed} onClick={toggle} />}
       </div>
-      <div className="flex items-center justify-between gap-1 px-3">
-        <button type="button" className={`${sidebarSurfaceVariants({ role: 'navPill' })} ${sidebarRowStateClasses(currentPath ? 'idle' : 'current')} gap-1`} onClick={goHome}>
-          <Library className="mu-icon" /><span className="mu-label-sm">首页</span>
-        </button>
-      </div>
-      <div className="mx-3 mt-2 border-t border-mu-line/70" />
+      <div className="mx-3 border-t border-mu-line/70" />
       <div className="min-h-0 grow overflow-y-auto overscroll-contain px-3 py-3">
         {tree && <Sidebar tree={tree.tree} currentPath={currentPath} defaultExpanded={site.ui.navDefaultExpanded} onNavigate={() => setNavOpen(false)} />}
       </div>

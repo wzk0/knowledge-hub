@@ -123,6 +123,12 @@ async function main() {
   await toggleRail('展开本页目录');
   check('both rails reopen', await waitFor(`!document.querySelector('#document-rail').inert && document.querySelector('#page-rail').dataset.closed === 'false'`));
 
+  check('home is in the toolbar', await client.evaluate(`!!document.querySelector('.topbar-actions [aria-label="首页"]')`, sessionId));
+  if (await client.evaluate(`!!document.querySelector('.topbar-actions [aria-label="切换到暗色模式"]')`, sessionId)) {
+    await client.evaluate(`document.querySelector('[aria-label="切换到暗色模式"]').click()`, sessionId);
+    check('theme toggles in one click', await waitFor(`document.documentElement.dataset.theme === 'dark' && !!document.querySelector('[aria-label="切换到浅色模式"]')`));
+    await client.evaluate(`document.querySelector('[aria-label="切换到浅色模式"]').click()`, sessionId);
+  }
   // --- global search panel -------------------------------------------------
   await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`, sessionId);
   check('search panel opens with Ctrl+K', await waitFor(`!!document.querySelector('.search-panel')`));
@@ -190,7 +196,7 @@ async function main() {
       check('answer has inline citations', answerStats.chips > 0, JSON.stringify(answerStats));
       check('answer has verified source list', answerStats.cites > 0);
       check('answer renders markdown tables', answerStats.tables > 0, JSON.stringify(answerStats));
-      check('answer separates facts/inference/missing', answerStats.badges > 0);
+      check('answer keeps the lead and the source list', await client.evaluate(`!!document.querySelector('.answer-text section') && !!document.querySelector('.cite-list')`, sessionId));
       await client.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`, sessionId);
       await sleep(200);
     }
@@ -258,11 +264,18 @@ async function main() {
   check('mobile navigation visible', await waitFor(`!!document.querySelector('[aria-label="打开目录"]')`));
   await client.evaluate(`document.querySelector('[aria-label="我的收藏"]').click()`, sessionId);
   check('favorite actions stay on one row at 320px', await waitFor(`(() => {
-    const buttons = [...document.querySelectorAll('.drawer-actions button')];
+    const buttons = [...document.querySelectorAll('.drawer-actions > button')];
     return buttons.length === 4 && buttons.every(btn =>
       btn.offsetTop === buttons[0].offsetTop && btn.scrollWidth <= btn.clientWidth &&
       btn.querySelector(':scope > svg + .mu-button-label')?.scrollWidth <= btn.querySelector('.mu-button-label').clientWidth);
   })()`));
+
+  check('mobile toolbar fits at 320px', await client.evaluate(`document.querySelector('.topbar').scrollWidth <= innerWidth`, sessionId));
+  check('favorite checkbox has a 44px touch target', await waitFor(`document.querySelector('.favorite-select')?.offsetHeight >= 44 && document.querySelector('.favorite-select')?.offsetWidth >= 44`));
+  await client.evaluate(`document.querySelector('.favorite-select').click()`, sessionId);
+  check('favorite selection opens batch controls', await waitFor(`!!document.querySelector('.favorite-card.selected') && document.querySelector('.selection-row').offsetHeight > 20`));
+  await client.evaluate(`document.querySelector('.favorite-card-foot [aria-label="删除收藏"]').click()`, sessionId);
+  check('deleted favorite exits and list updates', await waitFor(`!document.querySelector('.favorite-card') && !!document.querySelector('.drawer-empty')`));
 
   // The bundled guide contains both Mermaid viewers and a Markdown table.
   if (DOC_PATH === '/d/README.md' &&

@@ -3,6 +3,7 @@ import type { Citation } from '../lib/types';
 import { goToJump } from '../lib/jump';
 
 interface Props {
+  onClose: () => void;
   text: string;
   citations: Citation[];
 }
@@ -22,6 +23,9 @@ interface Piece {
 const CITE_RE = /\[来源[:：]\s*([^\]\n]+?)\s*\]/g;
 const SECTION_LABELS = [
   '结论',
+  '依据与出处',
+  '操作步骤',
+  '待确认',
   '依据',
   '排查步骤',
   '处理步骤',
@@ -48,215 +52,78 @@ const LIST_ITEM = /^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/;
  * headings, lists, tables, blockquotes, fenced code, bold and inline code.
  * Raw HTML in the answer is never interpreted.
  */
-export default function AnswerText({ text, citations }: Props) {
-  const pieces = useMemo(() => parse(text), [text]);
-  const byPath = useMemo(() => {
-    const map = new Map<string, Citation>();
-    for (const citation of citations) {
-      map.set(citation.path, citation);
-      map.set(`${citation.path}#${citation.anchor ?? ''}`, citation);
-    }
-    return map;
-  }, [citations]);
-
-  const citeNumbers = useMemo(() => {
+export default function AnswerText({ text, citations, onClose }: Props) {
+  const sections = useMemo(() => group(parse(text)), [text]);
+  const numbers = useMemo(() => {
     const map = new Map<string, number>();
     citations.forEach((citation, index) => {
-      map.set(`${citation.path}#${citation.anchor ?? ''}`, index + 1);
-      if (!map.has(citation.path)) map.set(citation.path, index + 1);
+      for (const path of [citation.path, `${citation.spaceId}/${citation.path}`]) {
+        map.set(`${path}#${citation.anchor ?? ''}`, index + 1);
+        if (!map.has(path)) map.set(path, index + 1);
+      }
     });
     return map;
   }, [citations]);
 
-  const openCitation = (raw: string) => {
-    const [path, anchor] = raw.split('#');
-    const key = anchor ? `${path ?? ''}#${anchor}` : (path ?? '');
-    const citation = byPath.get(key) ?? byPath.get(path ?? '');
-    if (citation) goToJump({ pid: null, anchor: citation.anchor }, citation.url);
+  const openCitation = (number: number) => {
+    const citation = citations[number - 1];
+    if (!citation) return;
+    onClose();
+    goToJump({ pid: null, anchor: citation.anchor }, citation.url);
   };
-
-  const renderWithCites = (content: string) => renderInline(content, openCitation, citeNumbers);
-
-  const { steps, tables, conclusion, others, missing, evidence, intro } = useMemo(() => group(pieces), [pieces]);
+  const inline = (content: string) => renderInline(content, openCitation, numbers);
 
   return (
     <div className="answer-text">
-      {steps.length > 0 ? (
-        steps.map((section, index) => (
-          <section key={`steps-${index}`} className="answer-steps-wrap">
-            <div className="answer-section-head">{section.label || '处理步骤'}</div>
-            {renderPieces(section.pieces, renderWithCites, 'steps')}
+      {sections.map(({ label, kind, pieces }, index) => {
+        const body = renderPieces(pieces, inline, kind === 'evidence' ? 'evidence' : 'body');
+        if (kind === 'evidence' || kind === 'missing') {
+          return (
+            <details key={index} className={`answer-evidence answer-${kind}`} open={sections.length === 1}>
+              <summary>{kind === 'missing' ? '待确认' : '查看依据'}</summary>
+              {body}
+            </details>
+          );
+        }
+        return (
+          <section key={index} className={kind === 'conclusion' ? 'answer-conclusion' : 'answer-part'}>
+            {label && kind !== 'conclusion' && <h3 className="answer-section-head">{inline(label)}</h3>}
+            {body}
           </section>
-        ))
-      ) : (
-        <>
-          {intro.length > 0 && renderPieces(intro, renderWithCites, 'body')}
-          {conclusion && (
-            <section className="answer-block-inline">
-              <div className="answer-section-head">结论</div>
-              {renderPieces(conclusion.pieces, renderWithCites, 'body')}
-            </section>
-          )}
-        </>
-      )}
-
-      {tables.length > 0 && <section className="answer-tables">{renderPieces(tables, renderWithCites, 'body')}</section>}
-
-      {steps.length > 0 && conclusion && (
-        <section className="answer-block-inline">
-          <div className="answer-section-head">结论</div>
-          {renderPieces(conclusion.pieces, renderWithCites, 'body')}
-        </section>
-      )}
-
-      {others.map((section, index) => (
-        <section key={`other-${index}`} className="answer-block-inline">
-          {section.label && <div className="answer-section-head">{section.label}</div>}
-          {renderPieces(section.pieces, renderWithCites, 'body')}
-        </section>
-      ))}
-
-      {missing.length > 0 && (
-        <details className="answer-evidence answer-missing">
-          <summary>知识库未记录 / 待确认（{missing.reduce((n, section) => n + section.pieces.filter((p) => p.kind === 'list').reduce((m, p) => m + (p.items?.length ?? 0), 0), 0) || missing.length}）</summary>
-          <div className="answer-missing-body">
-            {missing.map((section, index) => (
-              <div key={`missing-${index}`}>{renderPieces(section.pieces, renderWithCites, 'body')}</div>
-            ))}
-          </div>
-        </details>
-      )}
-
-      {evidence.length > 0 && (
-        <details className="answer-evidence">
-          <summary>依据与出处（{citationCount(evidence)}）</summary>
-          {evidence.map((section, index) => (
-            <div key={`evidence-${index}`}>
-              {renderPieces(section.pieces, renderWithCites, 'evidence')}
-            </div>
-          ))}
-        </details>
-      )}
+        );
+      })}
     </div>
   );
 }
 
 interface Section {
   label: string;
-  kind: 'steps' | 'conclusion' | 'evidence' | 'missing' | 'other';
+  kind: 'conclusion' | 'evidence' | 'missing' | 'body';
   pieces: Piece[];
 }
 
-function group(pieces: Piece[]): {
-  steps: Section[];
-  tables: Piece[];
-  conclusion: Section | null;
-  others: Section[];
-  missing: Section[];
-  evidence: Section[];
-  intro: Piece[];
-} {
+// Keep a heading with its paragraphs, table and lists. Only move whole sections.
+function group(pieces: Piece[]): Section[] {
   const sections: Section[] = [];
-  let current: Section | null = null;
-  const intro: Piece[] = [];
-
+  let current: Section = { label: '', kind: 'body', pieces: [] };
   for (const piece of pieces) {
-    if (piece.kind === 'heading') {
-      current = { label: piece.content ?? '', kind: kindOf(piece.content ?? ''), pieces: [] };
-      sections.push(current);
+    if (piece.kind !== 'heading') {
+      current.pieces.push(piece);
       continue;
     }
-    if (current) current.pieces.push(piece);
-    else intro.push(piece);
+    if (current.pieces.length) sections.push(current);
+    const label = piece.content || '';
+    const kind = /^(结论|回答|答复)$/.test(label) ? 'conclusion'
+      : /^(依据|来源|出处|证据|引用|依据与出处|判断依据)$/.test(label) ? 'evidence'
+      : /^(缺失|知识库未记录|待确认|未覆盖)$/.test(label) ? 'missing' : 'body';
+    current = { label, kind, pieces: [] };
   }
-
-  // A leading list without a heading is a procedure, not prose.
-  if (sections.length === 0 && intro.some((piece) => piece.kind === 'list' && piece.ordered)) {
-    sections.push({ label: '处理步骤', kind: 'steps', pieces: intro.splice(0, intro.length) });
-  }
-
-  const tables: Piece[] = [];
-  const stripTables = (list: Piece[]) => {
-    const kept: Piece[] = [];
-    for (const piece of list) {
-      if (piece.kind === 'table') tables.push(piece);
-      else kept.push(piece);
-    }
-    return kept;
-  };
-  for (const section of sections) section.pieces = stripTables(section.pieces);
-  const introKept = stripTables(intro);
-
-  const steps: Section[] = [];
-  const conclusion: Section[] = [];
-  const others: Section[] = [];
-  const missing: Section[] = [];
-  const evidence: Section[] = [];
-  for (const section of sections) {
-    if (section.kind === 'steps' && section.pieces.length > 0) {
-      // The action card holds only the procedure itself. Prose under the same
-      // label, and list items that are really notes (注意/说明/适用范围…), move
-      // below the conclusion so the steps stay a clean numbered list.
-      const procedural: Piece[] = [];
-      const notes: Piece[] = [];
-      for (const piece of section.pieces) {
-        if (piece.kind === 'code') {
-          procedural.push(piece);
-          continue;
-        }
-        if (piece.kind === 'list') {
-          const stepItems: string[] = [];
-          const noteItems: string[] = [];
-          for (const item of piece.items ?? []) {
-            if (/^(注意|说明|适用范围|提示|备注|警告)\s*[:：]/.test(item)) noteItems.push(item);
-            else stepItems.push(item);
-          }
-          if (stepItems.length > 0) procedural.push({ ...piece, items: stepItems });
-          if (noteItems.length > 0) notes.push({ kind: 'list', ordered: false, items: noteItems });
-          continue;
-        }
-        notes.push(piece);
-      }
-      if (procedural.length > 0) steps.push({ ...section, pieces: procedural });
-      if (notes.length > 0) others.push({ label: '说明', kind: 'other', pieces: notes });
-      continue;
-    }
-    if (section.kind === 'conclusion') conclusion.push(section);
-    else if (section.kind === 'missing') missing.push(section);
-    else if (section.kind === 'evidence') evidence.push(section);
-    else if (section.pieces.length > 0) others.push(section);
-  }
-  return {
-    steps,
-    tables,
-    conclusion: conclusion[0] ?? null,
-    others,
-    missing,
-    evidence,
-    intro: introKept,
-  };
+  if (current.pieces.length) sections.push(current);
+  const rank = { conclusion: 0, body: 1, missing: 2, evidence: 3 };
+  return sections.sort((a, b) => rank[a.kind] - rank[b.kind]);
 }
 
-function kindOf(label: string): Section['kind'] {
-  if (/步骤|流程|排查|处理|操作/.test(label)) return 'steps';
-  if (/结论|回答|答复/.test(label)) return 'conclusion';
-  if (/依据|来源|出处|证据|引用/.test(label)) return 'evidence';
-  if (/缺失|未记录|待确认|未覆盖/.test(label)) return 'missing';
-  return 'other';
-}
-
-function citationCount(sections: Section[]): string {
-  let n = 0;
-  for (const section of sections) {
-    for (const piece of section.pieces) {
-      const content = piece.content ?? '';
-      n += (content.match(/\[来源[:：]/g) ?? []).length;
-    }
-  }
-  return n > 0 ? `${n} 条` : '查看';
-}
-
-function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, variant: 'steps' | 'body' | 'evidence') {
+function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, variant: 'body' | 'evidence') {
   return pieces.map((piece, index) => {
     switch (piece.kind) {
       case 'code':
@@ -271,9 +138,8 @@ function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, v
         const items = (piece.items ?? []).map((item, i) => (
           <li key={i}>{render(item)}</li>
         ));
-        const className = piece.ordered && variant === 'steps' ? 'answer-steps' : 'answer-list';
         return piece.ordered ? (
-          <ol key={index} className={className}>
+          <ol key={index} className="answer-steps">
             {items}
           </ol>
         ) : (
@@ -347,18 +213,18 @@ function AnswerTable({ piece, render }: { piece: Piece; render: (content: string
   );
 }
 
-function renderInline(content: string, onCite: (raw: string) => void, numbers: Map<string, number>): ReactNode {
+function renderInline(content: string, onCite: (number: number) => void, numbers: Map<string, number>): ReactNode {
   const nodes: ReactNode[] = [];
   let last = 0;
   for (const match of content.matchAll(CITE_RE)) {
     const index = match.index ?? 0;
     if (index > last) nodes.push(<Fragment key={`t${last}`}>{renderEmphasis(content.slice(last, index))}</Fragment>);
-    const raw = (match[1] ?? '').trim();
+    const raw = (match[1] ?? '').trim().replace(/^`|`$/g, '').replace(/^\.\//, '');
     const [path, anchor] = raw.split('#');
     const number = numbers.get(anchor ? `${path ?? ''}#${anchor}` : (path ?? '')) ?? numbers.get(path ?? '');
     if (number !== undefined) {
       nodes.push(
-        <button key={`c${index}`} type="button" className="cite-ref" onClick={() => onCite(raw)} title={raw} aria-label={`出处 ${number}: ${raw}`}>
+        <button key={`c${index}`} type="button" className="cite-ref" onClick={() => onCite(number)} title={raw} aria-label={`出处 ${number}: ${raw}`}>
           {number}
         </button>,
       );
@@ -366,7 +232,7 @@ function renderInline(content: string, onCite: (raw: string) => void, numbers: M
     last = index + match[0].length;
   }
   if (last < content.length) nodes.push(<Fragment key={`t${last}`}>{renderEmphasis(content.slice(last))}</Fragment>);
-  return nodes.length > 0 ? nodes : content;
+  return nodes;
 }
 
 /** Minimal inline formatting: **bold** and `code`. Never interprets HTML. */
@@ -444,7 +310,14 @@ function parse(text: string): Piece[] {
 
     // section labels (结论 / 依据 / 排查步骤 …)
     const plainLabel = trimmed.replace(/^#{1,4}\s+/, '').replace(/^\*\*|\*\*$/g, '').replace(/[:：]\s*$/, '');
-    if (SECTION_LABELS.includes(plainLabel)) {
+    const lead = /^(?:\*\*)?结论(?:\*\*)?[:：](?:\*\*)?\s*(.+)$/.exec(trimmed);
+    if (lead) {
+      flush();
+      pieces.push({ kind: 'heading', content: '结论' }, { kind: 'paragraph', content: lead[1] });
+      i += 1;
+      continue;
+    }
+    if (SECTION_LABELS.includes(plainLabel) || /^\*\*[^*]+\*\*[:：]?$/.test(trimmed)) {
       flush();
       pieces.push({ kind: 'heading', content: plainLabel });
       i += 1;
@@ -522,7 +395,7 @@ function parse(text: string): Piece[] {
       while (i < lines.length) {
         const current = lines[i] ?? '';
         const match = LIST_ITEM.exec(current);
-        if (!match) break;
+        if (!match || Boolean(match[2]) !== ordered || Object.values(LABEL_RE).some(re => re.test(current))) break;
         let item = match[3] ?? '';
         i += 1;
         // continuation lines (indented, not a new item)
@@ -535,6 +408,7 @@ function parse(text: string): Piece[] {
           i += 1;
         }
         items.push(item);
+        while (i < lines.length && !lines[i]?.trim()) i += 1;
       }
       pieces.push({ kind: 'list', ordered, items });
       continue;

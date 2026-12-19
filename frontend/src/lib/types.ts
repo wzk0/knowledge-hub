@@ -174,6 +174,13 @@ export interface Citation {
   excerpt: string;
 }
 
+export type AskProgress =
+  | { stage: 'queued' | 'searching' | 'verifying' }
+  | { stage: 'reading'; total: number }
+  | { stage: 'generating'; count: number; documents: { title: string; directory: string }[] }
+  | { stage: 'tool'; tool: string }
+  | { stage: 'writing'; characters: number };
+
 export interface AskResult {
   status: AskStatus;
   answer: string | null;

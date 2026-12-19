@@ -1,3 +1,4 @@
+import { Collapsible } from '@base-ui/react/collapsible';
 import SidebarSection from '../memos/SidebarSection';
 import { SIDEBAR_ROW_CLASSES, SIDEBAR_ROW_COUNT_RAIL_CLASSES, sidebarRowStateClasses, sidebarRowStateAttributes, SidebarRowIconSlot } from '../memos/SidebarRow';
 import { Button } from '@usememos/ui';
@@ -148,10 +149,12 @@ function Node(props: {
         <span data-sidebar-label className="min-w-0 flex-1 truncate text-start">{node.title}</span>
         {node.childCount != null && <span className={SIDEBAR_ROW_COUNT_RAIL_CLASSES}>{node.childCount}</span>}
       </button>
-      {!leaf && expanded && (
-        <div className="side-children flex flex-col gap-0.5">
+      {!leaf && (
+        <Collapsible.Root open={expanded} className="tree-branch">
+          <Collapsible.Panel className="side-children flex flex-col gap-0.5">
           {node.children?.map((child) => <Node key={child.path} {...props} node={child} />)}
-        </div>
+        </Collapsible.Panel>
+        </Collapsible.Root>
       )}
     </>
   );

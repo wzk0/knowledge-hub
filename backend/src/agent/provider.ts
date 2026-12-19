@@ -22,7 +22,35 @@ export interface AgentDetection {
   checkedAt: string;
 }
 
+export type PiProgress = { stage: 'writing'; characters: number } | { stage: 'tool'; tool: string };
+
+// Consume only completed event lines. Never forward raw model text or tool arguments.
+function progressReader(report: (event: PiProgress) => void) {
+  let pending = '';
+  let characters = 0;
+  let lastUpdate = 0;
+  return (chunk: string) => {
+    const lines = (pending + chunk).split('\n');
+    pending = lines.pop() ?? '';
+    for (const line of lines) {
+      let event;
+      try { event = JSON.parse(line); } catch { continue; }
+      if (event?.type === 'tool_execution_start' && ['read', 'grep', 'find', 'ls'].includes(event.toolName)) {
+        report({ stage: 'tool', tool: event.toolName });
+      }
+      const delta = event?.assistantMessageEvent;
+      if (event?.type !== 'message_update' || delta?.type !== 'text_delta' || typeof delta.delta !== 'string') continue;
+      characters += Array.from(delta.delta).length;
+      const now = Date.now();
+      if (now - lastUpdate < 250) continue;
+      lastUpdate = now;
+      report({ stage: 'writing', characters });
+    }
+  };
+}
+
 export interface AgentRequest {
+  onProgress?: (event: PiProgress) => void;
   /** The user question, already validated/trimmed. */
   question: string;
   /** System prompt (already redacted of secrets). */
@@ -201,6 +229,7 @@ export class PiAgentProvider implements AgentProvider {
       timeoutMs: request.timeoutMs,
       maxOutputBytes: 8 * 1024 * 1024,
       signal: request.signal,
+      onStdout: request.onProgress ? progressReader(request.onProgress) : undefined,
     });
 
     if (request.signal?.aborted) throw new AgentError('cancelled', 'agent request cancelled by client');

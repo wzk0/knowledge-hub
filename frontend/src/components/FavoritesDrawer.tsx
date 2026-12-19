@@ -23,6 +23,8 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [deleting, setDeleting] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const refresh = useCallback(async () => {
@@ -68,26 +70,30 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
     );
   };
 
-  const removeOne = async (id: string) => {
+  const remove = async (ids: string[], confirm = false) => {
+    if (!ids.length || deleting) return;
+    if (confirm && !window.confirm(`删除选中的 ${ids.length} 条收藏？此操作不可撤销。`)) return;
+    setDeleting(true);
     try {
-      await favoritesDb.remove(id);
+      await favoritesDb.removeMany(ids);
+      const cards = listRef.current?.querySelectorAll<HTMLElement>('.favorite-card') ?? [];
+      const removed = new Set(ids);
+      const animations: Promise<unknown>[] = [];
+      for (const card of cards) {
+        if (!removed.has(card.dataset.id ?? '')) continue;
+        card.style.height = card.offsetHeight + 'px';
+        card.classList.add('leaving');
+        animations.push(...card.getAnimations().map(animation => animation.finished));
+      }
+      await Promise.allSettled(animations);
+      setItems(prev => prev.filter(item => !removed.has(item.id)));
+      setSelected(prev => new Set([...prev].filter(id => !removed.has(id))));
       notifyFavoritesChanged();
-      toast('已删除收藏', 'info');
+      toast(ids.length === 1 ? '已删除收藏' : `已删除 ${ids.length} 条收藏`, 'info');
     } catch (err) {
       toast((err as Error).message, 'error');
-    }
-  };
-
-  const removeSelected = async () => {
-    if (selected.size === 0) return;
-    if (!window.confirm(`删除选中的 ${selected.size} 条收藏？此操作不可撤销。`)) return;
-    try {
-      await favoritesDb.removeMany([...selected]);
-      setSelected(new Set());
-      notifyFavoritesChanged();
-      toast(`已删除 ${selected.size} 条收藏`, 'info');
-    } catch (err) {
-      toast((err as Error).message, 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -208,14 +214,18 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
               if (file) void importFile(file);
             }}
           />
-          {selected.size > 0 && (
-            <Button icon={<TrashIcon />} variant="danger" type="button" className="btn danger small" onClick={() => void removeSelected()}>
-              删除选中 ({selected.size})
-            </Button>
-          )}
+          <div className="selection-row" aria-hidden={!selected.size} inert={!selected.size}>
+            <div>
+              <span>已选 {selected.size} 条</span>
+              <span className="spacer" />
+              <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>取消选择</Button>
+              <Button icon={<TrashIcon />} variant="danger" size="sm" disabled={deleting}
+                onClick={() => void remove([...selected], true)}>删除</Button>
+            </div>
+          </div>
         </div>
 
-        <div className="drawer-list">
+        <div className="drawer-list" ref={listRef}>
           {!loaded && <div className="drawer-empty">加载中…</div>}
           {loaded && visible.length === 0 && (
             <div className="drawer-empty">
@@ -229,14 +239,16 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
             </div>
           )}
           {visible.map((favorite) => (
-            <article key={favorite.id} className={`favorite-card${selected.has(favorite.id) ? ' selected' : ''}`}>
+            <article data-id={favorite.id} key={favorite.id} className={`favorite-card${selected.has(favorite.id) ? ' selected' : ''}`}>
               <div className="favorite-card-head">
-                <input
-                  type="checkbox"
-                  checked={selected.has(favorite.id)}
-                  onChange={() => toggle(favorite.id)}
-                  aria-label="选择这条收藏"
-                />
+                <label className="favorite-select">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(favorite.id)}
+                    onChange={() => toggle(favorite.id)}
+                    aria-label={`选择收藏：${favorite.quote.slice(0, 30)}`}
+                  />
+                </label>
                 <button type="button" className="favorite-doc" onClick={() => openFavorite(favorite)} title={favorite.docPath}>
                   {favorite.docTitle}
                 </button>
@@ -259,7 +271,7 @@ export default function FavoritesDrawer({ onClose }: { onClose: () => void }) {
                 <button type="button" className="icon-btn" onClick={() => openFavorite(favorite)} aria-label="定位到原文" title="定位到原文">
                   <LocateIcon />
                 </button>
-                <button type="button" className="icon-btn danger" onClick={() => void removeOne(favorite.id)} aria-label="删除收藏" title="删除收藏">
+                <button type="button" className="icon-btn danger" disabled={deleting} onClick={() => void remove([favorite.id])} aria-label="删除收藏" title="删除收藏">
                   <TrashIcon />
                 </button>
               </div>
