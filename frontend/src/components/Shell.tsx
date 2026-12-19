@@ -83,12 +83,13 @@ export default function Shell({ route, children, asking }: { route: Route; child
       {site.features.search && <Button variant="ghost" icon={<SearchIcon />} aria-label="搜索" title="搜索" onClick={() => openSearch()} />}
       {site.features.agent && <Button variant="ghost" className="agent-trigger" data-running={asking} icon={
         asking ? (
-          <SparklesIcon stroke="url(#agent-spectrum)" strokeWidth={2.15}>
+          <SparklesIcon stroke="url(#agent-spectrum)" strokeWidth={2.35}>
             <defs>
-              <linearGradient id="agent-spectrum" gradientUnits="userSpaceOnUse" x1="1" y1="5" x2="23" y2="19">
+              <linearGradient id="agent-spectrum" gradientUnits="userSpaceOnUse" x1="3" y1="8" x2="21" y2="16">
                 <stop stopColor="var(--star-blue)" />
-                <stop offset=".33" stopColor="var(--star-violet)" />
-                <stop offset=".67" stopColor="var(--star-teal)" />
+                <stop offset=".25" stopColor="var(--star-violet)" />
+                <stop offset=".5" stopColor="var(--star-rose)" />
+                <stop offset=".75" stopColor="var(--star-teal)" />
                 <stop offset="1" stopColor="var(--star-blue)" />
               </linearGradient>
             </defs>

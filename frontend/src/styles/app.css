@@ -2671,16 +2671,23 @@ body.mermaid-lock {
   .favorite-card-foot .mono { display: none; }
   .answer-text { font-size: 15px; }
 }
-/* Keep the spectrum close to the foreground in both themes. */
 .agent-trigger[data-running="true"] {
-  --star-blue: color-mix(in srgb, var(--text) 38%, #759ddd);
-  --star-violet: color-mix(in srgb, var(--text) 32%, #9b83cd);
-  --star-teal: color-mix(in srgb, var(--text) 38%, #62aeaf);
+  --star-blue: #2469ed;
+  --star-violet: #8741e6;
+  --star-rose: #dc3984;
+  --star-teal: #009fae;
+}
+[data-theme="dark"] .agent-trigger[data-running="true"] {
+  --star-blue: #599aff;
+  --star-violet: #ae82ff;
+  --star-rose: #ff72ad;
+  --star-teal: #27d7da;
 }
 @keyframes spectrum {
   0%, 100% { stop-color: var(--star-blue); }
-  33% { stop-color: var(--star-violet); }
-  67% { stop-color: var(--star-teal); }
+  25% { stop-color: var(--star-violet); }
+  50% { stop-color: var(--star-rose); }
+  75% { stop-color: var(--star-teal); }
 }
 @keyframes star-breathe {
   0%, 100% { transform: scale(1); }
@@ -2691,9 +2698,10 @@ body.mermaid-lock {
   85% { transform: scale(1.1) rotate(35deg); opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #agent-spectrum stop { animation: spectrum 3.6s linear infinite; }
-  #agent-spectrum stop:nth-child(2) { animation-delay: -2.4s; }
+  #agent-spectrum stop { animation: spectrum 2.4s linear infinite; }
+  #agent-spectrum stop:nth-child(2) { animation-delay: -.6s; }
   #agent-spectrum stop:nth-child(3) { animation-delay: -1.2s; }
+  #agent-spectrum stop:nth-child(4) { animation-delay: -1.8s; }
   .agent-trigger[data-running="true"] svg > path:first-of-type {
     transform-origin: 12px 12px;
     animation: star-breathe 2.8s ease-in-out infinite;
