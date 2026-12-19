@@ -2670,9 +2670,11 @@ body.mermaid-lock {
   box-shadow: none;
   -webkit-tap-highlight-color: transparent;
 }
-.topbar-actions button:focus-visible {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--text) 15%, var(--bg));
+.topbar-actions button:focus-visible { border-color: transparent; }
+.topbar-actions button:not([aria-current]):not(:hover):not(:active) { background: transparent; }
+.topbar-actions[data-tabbing] button:focus-visible svg {
+  color: light-dark(#275ac5, #91b9ff);
+  transform: scale(1.12);
 }
 @media (forced-colors: active) {
   .topbar-actions button:focus-visible { outline: 2px solid Highlight; }

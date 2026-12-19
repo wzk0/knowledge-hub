@@ -78,7 +78,15 @@ export default function Shell({ route, children, asking }: { route: Route; child
     </a>
   );
   const actions = (
-    <nav className="topbar-actions ms-auto flex items-center gap-1" aria-label="快捷操作">
+    <nav
+      className="topbar-actions ms-auto flex items-center gap-1"
+      aria-label="快捷操作"
+      onKeyUp={event => {
+        if (event.key === 'Tab') event.currentTarget.setAttribute('data-tabbing', '');
+      }}
+      onBlurCapture={event => event.currentTarget.removeAttribute('data-tabbing')}
+      onPointerDownCapture={event => event.currentTarget.removeAttribute('data-tabbing')}
+    >
       <Button variant="ghost" icon={<House />} aria-label="首页" title="首页" aria-current={route.name === 'home' ? 'page' : undefined} onClick={goHome} />
       {site.features.search && <Button variant="ghost" icon={<SearchIcon />} aria-label="搜索" title="搜索" onClick={() => openSearch()} />}
       {site.features.agent && <Button variant="ghost" className="agent-trigger" data-running={asking} icon={
