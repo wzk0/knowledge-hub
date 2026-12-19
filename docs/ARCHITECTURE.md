@@ -78,7 +78,7 @@ scripts/e2e.mjs  CDP 浏览器端到端
 2. Markdown：默认转义原始 HTML；白名单清洗；外链 `rel`；图片协议白名单；`javascript:` 丢弃。
 3. 前端：只吃白名单接口；CSP `default-src 'self'`；无配置写入口。
 4. 凭据：Git Token 经 `GIT_ASKPASS` 从环境变量注入；SSH 私钥仅服务器；Agent 子进程环境剥离服务器凭据。
-5. Agent：默认 `--no-tools`、仅接收授权空间片段、超时杀进程组、输出截断、引用校验、文档内容不视为指令。
+5. Agent：禁用内置工具、仅接收授权空间片段、超时杀进程组、输出截断、引用校验、文档内容不视为指令。
 6. 日志：敏感键脱敏、不记录 query string 与用户问题。
 
 ## 8. 搜索设计
@@ -111,7 +111,7 @@ scripts/e2e.mjs  CDP 浏览器端到端
 AgentProvider { detect(); ask() }  ← PiAgentProvider / HermesAgentProvider
 ```
 
-- [Agent 检索流程](AGENT.md)由后端控制每轮可执行的操作、授权快照和资源预算。Pi 或 Hermes 选择下一批操作。模型没有原生工具，问题与资料通过标准输入传递。
+- [Agent 检索流程](AGENT.md)由后端控制每轮可执行的操作、授权快照和资源预算。Pi 或 Hermes 选择下一批操作。本地索引和公开元数据先选出少量原文，证据充分即可回答。Pi 通过专用 RPC 扩展请求补查，Hermes 返回结构化操作，二者共用只读执行器。只复用 Pi 进程，每次问答有独立会话。回答预览为纯文本，最终结果才渲染引用、表格和图表。
 - 最终提示词来自 `config/prompts/`，只把实际读过的正文作为回答依据。只校验引用的文档路径，不保证具体结论或锚点正确。
 - 并发/队列/超时/取消/缓存；失败返回 `status` + 普通搜索结果。
 

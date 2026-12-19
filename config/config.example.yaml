@@ -254,7 +254,7 @@ agent:
     base_url: ""                     # 兼容 Chat Completions 的推理服务地址
     api_key_env: ""                  # 只写凭据的环境变量名
   knowledge:
-    max_rounds: 5                    # 每轮最多 3 个只读操作，最后另生成一次回答
+    max_rounds: 5                    # 预检索后按需补查，每轮最多 3 个只读操作
     cross_space: false
     include_images: false
     max_documents: 30

@@ -136,7 +136,9 @@
 {"type":"progress","progress":{"stage":"tool","round":2,"tool":"read","target":"Guide/02-收藏迁移.md","title":"换浏览器时怎样带走收藏","count":499,"offset":0}}
 ```
 
-`tool` 为 list、search、fm、outline、related 或 read。target 是实际查询条件或库内相对路径，count 是本页返回项数，read 表示读取的字符数。被拒绝的请求仅显示工具名和 `blocked: true`，目标为空。其他阶段包括 queued、generating、writing、verifying。最后一行是 `{"type":"result","result": ...}`。命中缓存时直接返回结果，不重放上次的工具事件。
+`round: 0` 表示本地预检索，从第 1 轮开始为模型补查。`writing.preview` 为可选的累计正文预览，最多 16000 字符，尚未核对引用。客户端按纯文本覆盖显示，最终以 result 为准。
+
+`tool` 为 list、search、metadata、outline、related 或 read。target 是实际查询条件或库内相对路径，count 是本页返回项数，read 表示读取的字符数。被拒绝的请求仅显示工具名和 `blocked: true`，目标为空。其他阶段包括 queued、generating、writing、verifying。最后一行是 `{"type":"result","result": ...}`。命中缓存时直接返回结果，不重放上次的工具事件。
 
 
 请求：`{ "question": "文档无法检索怎么排查？" }`

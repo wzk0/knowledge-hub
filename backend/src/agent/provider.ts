@@ -1,7 +1,7 @@
 /**
  * Agent provider abstraction.
  *
- * The business layer talks to `AgentProvider`; only this file knows how to run
+ * The business layer talks to `AgentProvider`; provider implementations know how to run
  * a concrete CLI. Arguments are always passed as an array (no shell), the child
  * gets a timeout, its process group is killed on cancel, and output is capped.
  */
@@ -10,7 +10,8 @@ import path from 'node:path';
 import type { AgentConfig } from '../config/schema.ts';
 import { resolveSecret } from '../config/load.ts';
 import type { Logger } from '../core/logger.ts';
-import { runCommand, type RunResult } from '../core/proc.ts';
+import { PiWorker, extension } from './rpc.ts';
+import { runCommand } from '../core/proc.ts';
 
 export type AgentFailure = 'disabled' | 'unavailable' | 'timeout' | 'cancelled' | 'error';
 
@@ -22,31 +23,10 @@ export interface AgentDetection {
   checkedAt: string;
 }
 
-export type WritingProgress = { stage: 'writing'; characters: number };
-
-// Consume only completed event lines. Never forward raw model text or tool arguments.
-function progressReader(report: (event: WritingProgress) => void) {
-  let pending = '';
-  let characters = 0;
-  let lastUpdate = 0;
-  return (chunk: string) => {
-    const lines = (pending + chunk).split('\n');
-    pending = lines.pop() ?? '';
-    for (const line of lines) {
-      let event;
-      try { event = JSON.parse(line); } catch { continue; }
-      const delta = event?.assistantMessageEvent;
-      if (event?.type !== 'message_update' || delta?.type !== 'text_delta' || typeof delta.delta !== 'string') continue;
-      characters += Array.from(delta.delta).length;
-      const now = Date.now();
-      if (now - lastUpdate < 250) continue;
-      lastUpdate = now;
-      report({ stage: 'writing', characters });
-    }
-  };
-}
+export type WritingProgress = { stage: 'writing'; characters: number; preview?: string };
 
 export interface AgentRequest {
+  lookup?: (payload: unknown) => Promise<{ results: unknown[]; remaining: number; roundsLeft: number }>;
   onProgress?: (event: WritingProgress) => void;
   /** The user question, already validated/trimmed. */
   question: string;
@@ -70,6 +50,7 @@ export interface AgentAnswer {
 
 export interface AgentProvider {
   readonly name: string;
+  close?(): void;
   detect(): Promise<AgentDetection>;
   ask(request: AgentRequest): Promise<AgentAnswer>;
 }
@@ -120,6 +101,8 @@ export function parsePiOutput(stdout: string, maxChars: number): { text: string;
 
 export class PiAgentProvider implements AgentProvider {
   readonly name = 'pi';
+  private workers = new Set<PiWorker>();
+  close() { for (const worker of this.workers) worker.stop(); }
   private readonly config: AgentConfig;
   private readonly logger: Logger;
   private detection: AgentDetection | null = null;
@@ -131,7 +114,7 @@ export class PiAgentProvider implements AgentProvider {
 
   private baseArgs(): string[] {
     const pi = this.config.pi;
-    const args = ['--no-session', '--no-context-files', '--no-tools', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates'];
+    const args = ['--no-session', '--no-context-files', '--no-builtin-tools', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates'];
     if (pi.model) {
       if (pi.provider_name) args.push('--provider', pi.provider_name);
       args.push('--model', pi.model);
@@ -163,8 +146,17 @@ export class PiAgentProvider implements AgentProvider {
   async ask(request: AgentRequest): Promise<AgentAnswer> {
     if (request.signal?.aborted) throw new AgentError('cancelled', 'agent request cancelled before start');
     const pi = this.config.pi;
-    await fsp.mkdir(request.cwd, { recursive: true });
-    const args = [...this.baseArgs(), `--system-prompt`, request.systemPrompt, '--print', '--mode', 'json'];
+    for (const worker of this.workers) {
+      if (worker.busy) continue;
+      if (worker.prompt === request.systemPrompt)
+        return worker.run(request, pi.model || null, this.config.knowledge.max_rounds);
+      worker.stop();
+    }
+    await fsp.mkdir(pi.working_directory, { recursive: true });
+    const cwd = await fsp.mkdtemp(path.join(pi.working_directory, 'rpc-'));
+    const file = path.join(cwd, 'lookup.mjs');
+    await fsp.writeFile(file, extension, { mode: 0o600 });
+    const args = [...this.baseArgs(), '--system-prompt', request.systemPrompt, '--mode', 'rpc', '-e', file];
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       ...pi.env,
@@ -198,11 +190,11 @@ export class PiAgentProvider implements AgentProvider {
           '--ro-bind', '/lib', '/lib',
           '--ro-bind', '/lib64', '/lib64',
           '--ro-bind', '/bin', '/bin',
-          '--bind', request.cwd, request.cwd,
           '--proc', '/proc',
           '--dev', '/dev',
           '--tmpfs', '/tmp',
-          '--chdir', request.cwd,
+          '--ro-bind', cwd, cwd,
+          '--chdir', cwd,
           ...pi.sandbox.args,
           pi.executable,
           ...args,
@@ -210,41 +202,9 @@ export class PiAgentProvider implements AgentProvider {
       : args;
 
     this.logger.info('agent call', { model: pi.model || null, timeoutMs: request.timeoutMs, args: commandArgs.length });
-    const res: RunResult = await runCommand(command, commandArgs, {
-      cwd: request.cwd,
-      stdin: request.question,
-      env,
-      timeoutMs: request.timeoutMs,
-      maxOutputBytes: 8 * 1024 * 1024,
-      signal: request.signal,
-      onStdout: request.onProgress ? progressReader(request.onProgress) : undefined,
-    });
-
-    if (request.signal?.aborted) throw new AgentError('cancelled', 'agent request cancelled by client');
-    if (res.timedOut) throw new AgentError('timeout', `agent timed out after ${request.timeoutMs}ms`);
-    if (res.code !== 0) {
-      throw new AgentError('error', `agent exited with code ${res.code}`, res.stderr.slice(0, 500));
-    }
-    const parsed = parsePiOutput(res.stdout, request.maxOutputChars);
-    if (parsed.sawError) {
-      throw new AgentError('error', `agent stopped abnormally: ${parsed.sawError}`, res.stderr.slice(0, 500));
-    }
-    if (/<(Bash|command|tool_use|function_call)[\s>]/i.test(parsed.text)) {
-      // A model that starts emitting tool calls is not answering the question;
-      // never surface that text to the reader.
-      throw new AgentError('error', 'agent attempted a tool call although tools are disabled');
-    }
-    if (!parsed.text.trim()) {
-      throw new AgentError('error', parsed.sawError ? `agent error: ${parsed.sawError}` : 'agent returned an empty answer', res.stderr.slice(0, 500));
-    }
-    return {
-      text: parsed.text,
-      provider: this.name,
-      model: pi.model || null,
-      durationMs: res.durationMs,
-      usage: parsed.usage,
-      truncated: parsed.truncated,
-    };
+    const worker = new PiWorker(command, commandArgs, cwd, env, request.systemPrompt, () => this.workers.delete(worker));
+    this.workers.add(worker);
+    return worker.run(request, pi.model || null, this.config.knowledge.max_rounds);
   }
 }
 

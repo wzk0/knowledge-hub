@@ -1,6 +1,8 @@
 # Agent 的只读检索
 
-在 [配置说明](CONFIG.md) 中选择 Pi 或 Hermes。浏览器只发送问题。后端调用模型生成 JSON 操作列表，严格检查参数后执行，再把结果反馈给模型。模型可以换词、追踪目录、阅读关联文章，证据充分时返回空列表。只有实际读过的段落进入最终回答提示词。
+在 [配置说明](CONFIG.md) 中选择 Pi 或 Hermes。浏览器只发送问题。后端先在当前快照中浏览根目录，结合全文排名和公开标题、分类、标签选出最多两篇文档，并行提取每篇最多 1600 字的原文。预检索和后续检索共用文档数及正文预算。目录、提纲、搜索和元数据线索累计最多约 12000 字符。
+
+证据充分时，模型一次生成答案。需要核对时，模型可以换词、追踪目录、阅读关联文章。每轮最多提交三个操作，后端校验整批参数后并行执行独立读取。只有实际读取的文档可以用于引用。全文索引与元数据均由 Markdown 派生，无需另建向量数据库。
 
 ## 六种操作
 
@@ -8,7 +10,7 @@
 | --- | --- | --- |
 | list | 相对目录，根目录为空字符串 | 直接子项，每页 30 条 |
 | search | 关键词 | 当前空间全文索引的标题和路径，每页 8 条，最多取前 100 个候选 |
-| [fm](../config/skills/fm/SKILL.md) | 可选的路径、标签、分类、查询词 | 已解析的标准元数据，每页 6 条，不返回自定义字段 |
+| [metadata](../config/skills/metadata/SKILL.md) | 可选的路径、标签、分类、查询词 | 已解析的标准元数据，每页 6 条，不返回自定义字段 |
 | [outline](../config/skills/outline/SKILL.md) | 文档路径 | 标题层级、文本和锚点，每页 32 条 |
 | [related](../config/skills/related/SKILL.md) | 文档路径 | 按共同标签、分类和目录排序的相关文档，每页 6 条 |
 | read | 文档路径，可指定短语或偏移量 | 每次最多 4000 个正文字符，可继续阅读 |
@@ -17,6 +19,6 @@
 
 ## 运行与排查
 
-- Pi 使用无会话、无原生工具的 JSON 输出模式。Hermes 通过 [官方 Python 接口](https://github.com/NousResearch/hermes-agent/blob/main/agent/AGENTS.md) 创建 AIAgent，按[工具集选择逻辑](https://github.com/NousResearch/hermes-agent/blob/main/tools/toolsets.py)传入空列表，并在调用模型前检查实际工具集。版本不兼容时拒绝启动检索。
+- Pi 使用 RPC 模式，要求支持 `--no-builtin-tools`、扩展和 `agent_settled`，已用 1.10.0 验证。仅显式加载随服务生成的 `kb_lookup` 扩展。每个工作进程一次处理一个请求，问答前后重建会话，空闲 3 分钟自动退出。Hermes 通过 [官方 Python 接口](https://github.com/NousResearch/hermes-agent/blob/main/agent/AGENTS.md) 创建 AIAgent，按[工具集选择逻辑](https://github.com/NousResearch/hermes-agent/blob/main/tools/toolsets.py)传入空列表，并在调用模型前检查实际工具集。Hermes 通过结构化 JSON 请求补查，支持流式回调的版本会显示正文预览。工具集检查失败时拒绝启动检索。
 - 检查 `/api/v1/agent/health`，再用演示库提问「先按收藏标签找文档，查看提纲后核对换浏览器的迁移方法，附出处」。健康检查只验证运行环境，模型凭据、联网和实际推理由提问验证。
 - 实时进度见 [API](API.md)。反向代理需要关闭响应缓冲。缓存命中时不重复调用模型。限制轮数能控制耗时和费用。达到上限后只使用已读原文，如果没有可用原文则明确提示。

@@ -1510,6 +1510,14 @@ body.mermaid-lock {
 .retrieval-steps :is(.step-label,.step-path,li > span) { font-size: 12px; }
 .retrieval-steps code { padding: 1px 5px; border-radius: 5px; background: var(--well); }
 .retrieval-steps li > span { font-variant-numeric: tabular-nums; }
+.answer-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.75;
+  padding-block: 12px;
+  color: var(--text);
+}
 .ask-progress p { margin-top: 16px; font-size: 12px; color: var(--text-2); }
 .ask-result { display: flex; flex-direction: column; gap: 16px; padding: 6px 4px 16px; animation: pop-in 200ms ease-out; }
 .answer-block { min-width: 0; overflow-wrap: anywhere; }

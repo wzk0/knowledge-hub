@@ -177,7 +177,7 @@ export interface Citation {
 export interface ToolStep {
   stage: 'tool';
   round: number;
-  tool: 'list' | 'search' | 'fm' | 'outline' | 'related' | 'read';
+  tool: 'list' | 'search' | 'metadata' | 'outline' | 'related' | 'read';
   target: string;
   query?: string;
   title?: string;
@@ -190,7 +190,7 @@ export type AskProgress = ToolStep
   | { stage: 'queued' | 'verifying' }
   | { stage: 'planning'; round: number }
   | { stage: 'generating'; count: number }
-  | { stage: 'writing'; characters: number };
+  | { stage: 'writing'; characters: number; preview?: string };
 
 export interface AskResult {
   status: AskStatus;

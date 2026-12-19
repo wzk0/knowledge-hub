@@ -144,8 +144,8 @@ agent:
     system_file: "./config/prompts/knowledge-assistant.md"
 ```
 
-- `agent.knowledge.max_rounds` 允许 1 至 10 轮，每轮最多执行 3 个工具，最后另一次生成回答。各轮共享 `default_timeout`。多轮推理会增加模型调用量。正文片段合计受 `max_context_chars` 限制。
-- Pi 强制使用 `--no-tools`，`tools`、`args` 和 `extra_args` 必须留空，`no_session` 和 `no_context_files` 必须开启。模型和密钥使用专用配置项。
+- `agent.knowledge.max_rounds` 允许 1 至 10 轮，每轮最多执行 3 个工具，本地预检索不占轮次，资料足够时直接回答。各轮共享 `default_timeout`。多轮推理会增加模型调用量。正文片段合计受 `max_context_chars` 限制。
+- Pi 强制使用 `--no-builtin-tools`，仅加载受控检索扩展，`tools`、`args` 和 `extra_args` 必须留空，`no_session` 和 `no_context_files` 必须开启。模型和密钥使用专用配置项。
 - 切换 Hermes 时设 `agent.provider: hermes`，使用能导入 `run_agent.AIAgent` 的 Python 虚拟环境，并填写模型名和推理服务地址。无需认证的本地服务可以留空 `api_key_env`。后端使用独立临时 HOME，不加载个人 Hermes 档案。启动探测会检查原生工具为空，不会发起付费推理。容器需自行提供对应的 Python 环境。
 - `agent.pi.working_directory` 是两个提供方共用的临时目录基址。详细流程与权限见 [检索工具](AGENT.md)。
 

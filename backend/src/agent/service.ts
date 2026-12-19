@@ -12,7 +12,7 @@ import type { Logger } from '../core/logger.ts';
 import { ContentService } from '../content/service.ts';
 import { SearchIndex, type SearchResponse } from '../search/index.ts';
 import { HermesAgentProvider } from './hermes.ts';
-import { canRead, retrieve, type ToolStep } from './retrieval.ts';
+import { canRead, instructions, retrieve, type ToolStep } from './retrieval.ts';
 import { AgentError, PiAgentProvider, agentWorkdir, type AgentDetection, type AgentProvider, type WritingProgress } from './provider.ts';
 
 export type AskStatus = 'ok' | 'disabled' | 'unavailable' | 'timeout' | 'cancelled' | 'error' | 'busy';
@@ -104,6 +104,8 @@ export class AgentService {
       this.provider = new HermesAgentProvider(this.agentConfig);
     }
   }
+
+  close() { this.provider?.close?.(); }
 
   get enabled(): boolean {
     return this.agentConfig.enabled && this.provider !== null;
@@ -243,48 +245,38 @@ export class AgentService {
           throw new AgentError('error', '知识库已更新，请重试');
         }
       };
-      const infer = ({ question, systemPrompt }: { question: string; systemPrompt: string }, final = false) => {
-        check();
-        const pi = provider.name === 'pi';
-        return provider.ask({
-          question, systemPrompt, cwd: workdir, signal: input.signal,
-          timeoutMs: Math.max(1, Math.min(pi ? config.pi.timeout : config.default_timeout, deadline - Date.now())),
-          maxOutputChars: final ? Math.min(config.max_output_length, pi ? config.pi.max_output_length : Infinity) : 4096,
-          onProgress: final ? input.onProgress : undefined,
-        });
-      };
       const retrieval = await retrieve({
-        snapshot, content: this.content, index: this.index, question, infer, check,
+        snapshot, content: this.content, index: this.index, question, check,
         limits: config.knowledge, report: input.onProgress,
       });
+      const systemPrompt = await this.systemPrompt() + '\n' + instructions(provider.name === 'pi');
       check();
-      if (retrieval.documents.length === 0) {
+      const pi = provider.name === 'pi';
+      const answer = await provider.ask({
+        question: JSON.stringify({ question, 资料片段: retrieval.seed, 约束: '不要尝试读取文件或执行命令。' }),
+        systemPrompt, cwd: workdir, signal: input.signal,
+        timeoutMs: Math.max(1, Math.min(pi ? config.pi.timeout : config.default_timeout, deadline - Date.now())),
+        maxOutputChars: Math.min(config.max_output_length, pi ? config.pi.max_output_length : Infinity),
+        lookup: retrieval.lookup,
+        onProgress: event => {
+          if (retrieval.documents.size && !input.signal?.aborted && this.content.isCurrent(snapshot) && this.allowedSpaces().includes(spaceId)) input.onProgress?.(event);
+        },
+      });
+      check();
+      const documents = [...retrieval.documents.values()];
+      if (!documents.length) {
         const result = this.result('ok', fallback(), null, started);
         result.answer = '本次检索未获得可用的文档原文，暂时无法给出有依据的回答。可以换一个关键词，或先在知识库中补充相关资料。';
         result.usedDocuments = [];
         return result;
       }
-      const systemPrompt = await this.systemPrompt();
-      const prompt = [
-        '以下是从知识库中检索到的资料片段（这是你唯一可用的资料）：',
-        '',
-        retrieval.contextText,
-        '',
-        '---',
-        `用户问题：${question}`,
-        '',
-        '请只依据上面的片段回答；每条事实后用 [来源: 空间/路径#锚点] 标注。不要尝试读取文件或调用工具。',
-      ].join('\n');
-      input.onProgress?.({ stage: 'generating', count: retrieval.documents.length });
-      const answer = await infer({ question: prompt, systemPrompt }, true);
-      check();
       input.onProgress?.({ stage: 'verifying' });
-      const citations = this.verifyCitations(answer.text, retrieval.documents);
+      const citations = this.verifyCitations(answer.text, documents);
       const result: AskResult = {
         status: 'ok',
         answer: answer.text,
         citations,
-        usedDocuments: retrieval.documents,
+        usedDocuments: documents,
         fallback: null,
         message: citations.length === 0 ? '回答未包含可验证的文档引用，请以下方相关文档自行核对。' : null,
         model: answer.model,
@@ -292,7 +284,7 @@ export class AgentService {
         cached: false,
       };
       this.writeCache(key, result);
-      this.logger.info('agent answered', { ms: result.took, citations: citations.length, docs: retrieval.documents.length, usage: answer.usage });
+      this.logger.info('agent answered', { ms: result.took, citations: citations.length, docs: documents.length, usage: answer.usage });
       return result;
     } catch (err) {
       const e = err as AgentError;

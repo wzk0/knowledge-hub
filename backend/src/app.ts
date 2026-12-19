@@ -165,6 +165,7 @@ export class Runtime {
   }
 
   async shutdown(reason: string): Promise<void> {
+    this.agent.close();
     this.logger.info('shutting down', { reason });
     this.scheduler.stop();
     await this.indexer.stop().catch(() => undefined);
