@@ -566,7 +566,7 @@ a.tag:hover { background: var(--hover); text-decoration: underline; }
   margin: 0.28em 0;
 }
 
-.doc-body li::marker, .answer-steps li::marker, .answer-list li::marker {
+.doc-body li::marker, .answer-list li::marker {
   color: var(--text-3);
 }
 
@@ -575,7 +575,7 @@ a.tag:hover { background: var(--hover); text-decoration: underline; }
   accent-color: var(--accent);
 }
 
-.doc-body blockquote, .answer-note, .answer-quote {
+.doc-body blockquote, .answer-quote {
   margin: 1.05em 0;
   padding: 0.15em 1em;
   border-left: 3px solid var(--border-strong);
@@ -1545,7 +1545,15 @@ body.mermaid-lock {
 .answer-sources .cite-list button { height: 100%; gap: 3px; padding: 10px; }
 .answer-sources .cite-list button:hover { background: var(--hover); }
 .answer-text > section + section { margin-top: 20px; }
-.answer-conclusion { font-size: 16px; line-height: 1.75; text-wrap: pretty; }
+.answer-conclusion {
+  padding: 12px 15px;
+  background: var(--surface-2);
+  border-inline-start: 3px solid var(--text);
+  border-radius: 2px var(--radius-md) var(--radius-md) 2px;
+  font-size: 16px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
 .answer-text kbd {
   padding: 1px 5px;
   border: 1px solid var(--border-strong);
@@ -1578,8 +1586,20 @@ body.mermaid-lock {
   margin-top: 0;
 }
 
-.answer-text .answer-note { padding-block: 0.65em; font-size: 14px; white-space: pre-line; }
-.answer-note > strong { margin-right: 6px; color: var(--text); }
+.answer-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  font-size: 14px;
+  white-space: pre-line;
+}
+.answer-note > svg { flex: none; margin-top: 4px; color: var(--text); }
+.answer-note div > strong:first-child { margin-right: 6px; color: var(--text); }
 
 .answer-code {
   margin: 8px 0;
@@ -2434,11 +2454,42 @@ body.mermaid-lock {
   border-bottom: none;
 }
 
-.answer-list { list-style: disc; }
-.answer-steps { list-style: decimal; }
-.answer-list, .answer-steps { padding-left: 1.45em; margin: 0.6em 0; }
-.answer-steps li, .answer-list li { margin: 0.55em 0; padding-left: 0.2em; }
-.answer-steps li::marker { font-variant-numeric: tabular-nums; font-weight: 550; }
+.answer-list { list-style: disc; padding-left: 1.45em; margin: 0.6em 0; }
+.answer-list li { margin: 0.55em 0; padding-left: 0.2em; }
+.answer-steps { list-style: none; margin: 12px 0 16px; padding: 0; }
+.answer-steps li {
+  position: relative;
+  padding-inline-start: 35px;
+  line-height: 1.65;
+}
+.answer-steps li:not(:last-child) { padding-bottom: 15px; }
+.answer-steps li::before {
+  content: counter(list-item);
+  position: absolute;
+  inset-inline-start: 0;
+  top: 1px;
+  display: grid;
+  place-items: center;
+  min-width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: var(--well);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.answer-steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 11px;
+  top: 28px;
+  bottom: 3px;
+  width: 1px;
+  background: var(--border-strong);
+}
+.step-action { display: block; }
+.step-description { font-size: 14px; margin-top: 3px; line-height: 1.75; text-wrap: pretty; }
 
 .answer-hr {
   margin: 12px 0;
@@ -2447,12 +2498,15 @@ body.mermaid-lock {
 }
 
 .answer-section-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin: 0 0 0.65em;
   line-height: 1.35;
   letter-spacing: -0.011em;
-  padding-bottom: 0.32em;
-  border-bottom: 1px solid var(--border);
 }
+.answer-section-head svg { flex: none; color: var(--text-2); }
+.answer-section-head::after { content: ""; height: 1px; flex: 1; margin-inline-start: 5px; background: var(--border); }
 .answer-text .answer-table tr:hover td { background: var(--hover); }
 .answer-text pre code { padding: 0; border: 0; background: transparent; }
 @media (max-width: 600px) {

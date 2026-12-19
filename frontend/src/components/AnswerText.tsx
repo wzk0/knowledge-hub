@@ -1,3 +1,4 @@
+import { CircleCheck, CircleHelp, Lightbulb, ListOrdered, Table2, TriangleAlert, Waypoints } from 'lucide-react';
 import { Fragment, useMemo, useRef, useLayoutEffect, type ReactNode } from 'react';
 import { enhanceMedia } from '../lib/docEnhance';
 import { useSite } from '../lib/app-context';
@@ -50,7 +51,11 @@ const LABEL_RE = {
 };
 
 const callouts = {
-  tip: '提示', warning: '注意', fact: '事实', inference: '推断', missing: '缺失',
+  tip: [Lightbulb, '提示'],
+  warning: [TriangleAlert, '注意'],
+  fact: [CircleCheck, '事实'],
+  inference: [Waypoints, '推断'],
+  missing: [CircleHelp, '缺失'],
 } as const;
 
 const TABLE_SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/;
@@ -97,9 +102,13 @@ export default function AnswerText({ text, citations, onClose }: Props) {
             </details>
           );
         }
+        const Icon = pieces.some(p => p.ordered) ? ListOrdered
+          : pieces.some(p => p.kind === 'table') ? Table2 : null;
         return (
           <section key={index} className={kind === 'conclusion' ? 'answer-conclusion' : 'answer-part'}>
-            {label && kind !== 'conclusion' && <h3 className="answer-section-head">{inline(label)}</h3>}
+            {label && kind !== 'conclusion' && <h3 className="answer-section-head">
+              {Icon && <Icon size={17} aria-hidden />}<span>{inline(label)}</span>
+            </h3>}
             {body}
           </section>
         );
@@ -163,9 +172,18 @@ function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, v
       case 'table':
         return <AnswerTable key={index} piece={piece} render={render} />;
       case 'list': {
-        const items = (piece.items ?? []).map((item, i) => (
-          <li key={i}>{render(item)}</li>
-        ));
+        const items = (piece.items ?? []).map((item, i) => {
+          // Only split off an explicit action title, never emphasis inside a sentence.
+          const action = piece.ordered && /^\*\*([^*\n]{1,32}?)\*\*(?:\s*[:：。—]\s*|\s+)(.+)$/s.exec(item);
+          return (
+            <li key={i}>
+              {action ? <>
+                <strong className="step-action">{render(action[1]!.replace(/[：:]$/, ''))}</strong>
+                <div className="step-description">{render(action[2]!)}</div>
+              </> : render(item)}
+            </li>
+          );
+        });
         return piece.ordered ? (
           <ol key={index} start={piece.start} className="answer-steps">
             {items}
@@ -195,9 +213,11 @@ function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, v
       case 'fact':
       case 'inference':
       case 'missing': {
+        const [Icon, title] = callouts[piece.kind];
         return (
           <aside key={index} className="answer-note">
-            <strong>{callouts[piece.kind]}</strong> {render(piece.content ?? '')}
+            <Icon size={16} aria-hidden />
+            <div><strong>{title}</strong> {render(piece.content ?? '')}</div>
           </aside>
         );
       }
