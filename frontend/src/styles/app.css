@@ -188,14 +188,22 @@ kbd {
 .side-foot { padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
 .topbar { min-height: calc(48px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
 .topbar > a { min-width: 0; }
-.side-row { text-align: start; }
-.tree-branch { display: contents; }
-.side-children {
-  height: var(--collapsible-panel-height);
-  overflow: clip;
-  transition: height 190ms ease-out, opacity 150ms ease-out;
+.side-row { text-align: start; position: relative; }
+.side-row[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset: 5px auto 5px 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--text);
 }
-.side-children:is([data-starting-style], [data-ending-style]) { height: 0; opacity: 0; }
+.tree-branch {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 180ms cubic-bezier(.2,.75,.3,1), opacity 130ms ease-out;
+}
+.tree-branch[inert] { grid-template-rows: 0fr; opacity: 0; margin-top: -2px; }
+.side-children { min-height: 0; overflow: hidden; }
 
 .shell-main {
   display: flex;
@@ -654,7 +662,7 @@ a.tag:hover { background: var(--hover); text-decoration: underline; }
   color: var(--accent);
 }
 
-.doc-body :is(.table-frame, .mermaid-block) {
+:is(.doc-body, .answer-text) :is(.table-frame, .mermaid-block) {
   margin: 1.25em 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -2403,10 +2411,7 @@ body.mermaid-lock {
 
 /* agent answer: tables / lists / quotes */
 .answer-table-wrap {
-  margin: 8px 0 10px;
   overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 
 .answer-table {

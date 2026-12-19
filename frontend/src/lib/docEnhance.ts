@@ -18,6 +18,12 @@ const CHECK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" 
 
 export function enhanceArticle(article: HTMLElement, options: EnhanceOptions): () => void {
   addCopyButtons(article);
+  const cleanup = enhanceMedia(article, options.mermaid);
+  const removeLinks = interceptInternalLinks(article, options.onInternalLink);
+  return () => { cleanup(); removeLinks(); };
+}
+
+export function enhanceMedia(article: HTMLElement, mermaid: boolean): () => void {
   const tables = [...article.querySelectorAll('table')].map((table, i) => {
     const frame = document.createElement('div');
     frame.className = 'table-frame';
@@ -35,10 +41,9 @@ export function enhanceArticle(article: HTMLElement, options: EnhanceOptions): (
     frame.append(toolbar, scroll);
     return () => frame.replaceWith(scroll);
   });
-  const removeLinks = interceptInternalLinks(article, options.onInternalLink);
   let rendering = new AbortController();
   const onTheme = () => {
-    if (!options.mermaid) return;
+    if (!mermaid) return;
     rendering.abort();
     rendering = new AbortController();
     void renderMermaid(article, rendering.signal);
@@ -48,7 +53,6 @@ export function enhanceArticle(article: HTMLElement, options: EnhanceOptions): (
   return () => {
     rendering.abort();
     if (article.querySelector('.mermaid-fullscreen')) document.body.classList.remove('mermaid-lock');
-    removeLinks();
     tables.reverse().forEach(unwrap => unwrap());
     window.removeEventListener('kh:theme-applied', onTheme);
   };
@@ -204,12 +208,13 @@ async function renderMermaid(article: HTMLElement, signal: AbortSignal): Promise
       };
   for (const [index, block] of blocks.entries()) {
     if (signal.aborted) return;
-    const source = decodeBase64(block.dataset.mermaid ?? '');
+    const source = block.dataset.source ?? decodeBase64(block.dataset.mermaid ?? '');
     if (!source.trim()) continue;
     const isMindmap = /^\s*mindmap\b/i.test(source);
     try {
       mermaid.initialize({
         startOnLoad: false,
+        suppressErrorRendering: true,
         theme: 'base',
         securityLevel: 'strict',
         fontFamily: 'inherit',

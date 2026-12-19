@@ -1,4 +1,3 @@
-import { Collapsible } from '@base-ui/react/collapsible';
 import SidebarSection from '../memos/SidebarSection';
 import { SIDEBAR_ROW_CLASSES, SIDEBAR_ROW_COUNT_RAIL_CLASSES, sidebarRowStateClasses, sidebarRowStateAttributes, SidebarRowIconSlot } from '../memos/SidebarRow';
 import { Button } from '@usememos/ui';
@@ -128,7 +127,7 @@ function Node(props: {
     only?.type === 'doc' && /^(readme|index)\.(md|markdown)$/i.test(only.name) ? only : null;
   const expanded = !collapsed.has(node.path);
   const selected = leaf?.path === currentPath;
-  const state = selected ? 'checked' : 'idle';
+  const state = selected ? 'current' : 'idle';
   const Icon = node.type === 'dir' ? (expanded && !leaf ? FolderOpenIcon : FolderIcon)
     : /^(readme|index)\./i.test(node.name) ? HomeIcon
     : /^changelog\./i.test(node.name) ? HistoryIcon
@@ -150,11 +149,11 @@ function Node(props: {
         {node.childCount != null && <span className={SIDEBAR_ROW_COUNT_RAIL_CLASSES}>{node.childCount}</span>}
       </button>
       {!leaf && (
-        <Collapsible.Root open={expanded} className="tree-branch">
-          <Collapsible.Panel className="side-children flex flex-col gap-0.5">
+        <div className="tree-branch" inert={!expanded}>
+            <div className="side-children">
           {node.children?.map((child) => <Node key={child.path} {...props} node={child} />)}
-        </Collapsible.Panel>
-        </Collapsible.Root>
+          </div>
+        </div>
       )}
     </>
   );

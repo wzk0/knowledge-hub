@@ -1,4 +1,6 @@
-import { Fragment, useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, useRef, useLayoutEffect, type ReactNode } from 'react';
+import { enhanceMedia } from '../lib/docEnhance';
+import { useSite } from '../lib/app-context';
 import type { Citation } from '../lib/types';
 import { goToJump } from '../lib/jump';
 
@@ -53,6 +55,9 @@ const LIST_ITEM = /^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/;
  * Raw HTML in the answer is never interpreted.
  */
 export default function AnswerText({ text, citations, onClose }: Props) {
+  const { markdown } = useSite();
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => enhanceMedia(root.current!, markdown.mermaid), [text, markdown.mermaid]);
   const sections = useMemo(() => group(parse(text)), [text]);
   const numbers = useMemo(() => {
     const map = new Map<string, number>();
@@ -74,7 +79,7 @@ export default function AnswerText({ text, citations, onClose }: Props) {
   const inline = (content: string) => renderInline(content, openCitation, numbers);
 
   return (
-    <div className="answer-text">
+    <div key={text} ref={root} className="answer-text">
       {sections.map(({ label, kind, pieces }, index) => {
         const body = renderPieces(pieces, inline, kind === 'evidence' ? 'evidence' : 'body');
         if (kind === 'evidence' || kind === 'missing') {
@@ -126,12 +131,20 @@ function group(pieces: Piece[]): Section[] {
 function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, variant: 'body' | 'evidence') {
   return pieces.map((piece, index) => {
     switch (piece.kind) {
-      case 'code':
+      case 'code': {
+        const source = piece.content?.trim() ?? '';
+        if (/^(mermaid|mindmap)$/i.test(piece.lang ?? '') && /^(flowchart|graph|mindmap)\b/i.test(source)
+          && source.length <= 8000 && !/%%\{|\bclick\s|<\/?[a-z]|(?:href|url)\s*[:(]|@\{/i.test(source)) {
+          return <div key={index} className="mermaid-block" data-mermaid="" data-source={source}>
+            <pre className="mermaid-fallback answer-code">{source}</pre>
+          </div>;
+        }
         return (
           <pre key={index} className="answer-code">
             <code>{piece.content}</code>
           </pre>
         );
+      }
       case 'table':
         return <AnswerTable key={index} piece={piece} render={render} />;
       case 'list': {
@@ -188,7 +201,7 @@ function renderPieces(pieces: Piece[], render: (content: string) => ReactNode, v
 
 function AnswerTable({ piece, render }: { piece: Piece; render: (content: string) => ReactNode }) {
   return (
-    <div className="answer-table-wrap">
+    <div className="table-wrap answer-table-wrap">
       <table className="answer-table">
         {piece.header && piece.header.length > 0 && (
           <thead>
