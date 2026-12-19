@@ -2663,6 +2663,20 @@ body.mermaid-lock {
 }
 
 .topbar-actions [aria-current="page"] { background: var(--hover); }
+/* Dialogs can restore :focus-visible to their trigger after dismissal. */
+.topbar-actions button {
+  border-color: transparent;
+  outline: none;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.topbar-actions button:focus-visible {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 15%, var(--bg));
+}
+@media (forced-colors: active) {
+  .topbar-actions button:focus-visible { outline: 2px solid Highlight; }
+}
 .theme-trigger svg { animation: icon-enter 220ms ease-out; }
 @keyframes icon-enter { from { rotate: -30deg; scale: .8; opacity: .4; } }
 @media (max-width: 380px) {
