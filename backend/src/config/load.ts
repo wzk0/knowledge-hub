@@ -98,8 +98,13 @@ export function applyEnvOverrides(raw: Record<string, any>, env: NodeJS.ProcessE
   const agentEnabled = bool(env.KH_AGENT_ENABLED);
   if (agentEnabled !== undefined) raw.agent.enabled = agentEnabled;
   if (env.KH_AGENT_PROVIDER) raw.agent.provider = env.KH_AGENT_PROVIDER;
-  if (env.KH_AGENT_EXECUTABLE) raw.agent.pi.executable = env.KH_AGENT_EXECUTABLE;
-  if (env.KH_AGENT_MODEL) raw.agent.pi.model = env.KH_AGENT_MODEL;
+  raw.agent.pi ??= {};
+  raw.agent.hermes ??= {};
+  if (env.KH_AGENT_EXECUTABLE) {
+    if (raw.agent.provider === 'hermes') raw.agent.hermes.python = env.KH_AGENT_EXECUTABLE;
+    else raw.agent.pi.executable = env.KH_AGENT_EXECUTABLE;
+  }
+  if (env.KH_AGENT_MODEL) raw.agent[raw.agent.provider === 'hermes' ? 'hermes' : 'pi'].model = env.KH_AGENT_MODEL;
 
   const schedulerEnabled = bool(env.KH_SCHEDULER_ENABLED);
   if (schedulerEnabled !== undefined) raw.scheduler.enabled = schedulerEnabled;
@@ -215,16 +220,16 @@ export function validateSemantics(config: RawConfig, opts: { skipFsChecks?: bool
     if (!config.spaces[0]?.agent.allowed) {
       warnings.push('space.agent.allowed is false: the agent will refuse every question');
     }
-    if (config.agent.pi.api_key_env && !env[config.agent.pi.api_key_env]) {
-      warnings.push(`agent.pi.api_key_env "${config.agent.pi.api_key_env}" is not set in the environment`);
+    const { pi, hermes, provider } = config.agent;
+    const key = provider === 'hermes' ? hermes.api_key_env : pi.api_key_env;
+    if (key && !env[key]) warnings.push(`agent.${provider}.api_key_env "${key}" is not set in the environment`);
+    if (provider === 'hermes') {
+      if (!hermes.model || !/^https?:\/\//.test(hermes.base_url)) errors.push('Hermes requires agent.hermes.model and an HTTP(S) base_url');
+    } else if (provider === 'pi' && (pi.tools.length || pi.args.length || pi.extra_args.length || !pi.no_context_files || !pi.no_session)) {
+      errors.push('Read-only retrieval requires empty pi.tools, args, extra_args and enabled no_session, no_context_files');
     }
-  }
-
-  if (!opts.skipFsChecks && config.agent.enabled && config.agent.pi.executable.includes('/')) {
-    const exe = config.agent.pi.executable;
-    if (path.isAbsolute(exe) && !existsSync(exe)) {
-      warnings.push(`agent.pi.executable not found: ${exe} — smart search will be reported as unavailable`);
-    }
+    const exe = provider === 'hermes' ? hermes.python : pi.executable;
+    if (!opts.skipFsChecks && path.isAbsolute(exe) && !existsSync(exe)) warnings.push(`agent.${provider} executable not found: ${exe}`);
   }
 
   if (config.server.host === '0.0.0.0' && config.api.cors_origins.length === 0) {

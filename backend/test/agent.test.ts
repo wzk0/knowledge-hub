@@ -10,15 +10,23 @@ async function fakePi(opts: { sleepMs?: number; version?: string } = {}): Promis
   const dir = tempDir('kh-pi-');
   const exe = path.join(dir, 'pi');
   const dump = path.join(dir, 'args.json');
-  const script = `#!/bin/sh
-if [ "$1" = "--version" ]; then
-  echo "${opts.version ?? '1.10.0-fake'}"
-  exit 0
-fi
-: > "$FAKE_PI_DUMP"
-for a in "$@"; do printf '[ARG]%s[/ARG]' "$a" >> "$FAKE_PI_DUMP"; done
-sleep ${(opts.sleepMs ?? 0) / 1000}
-printf '%s' "$FAKE_PI_ANSWER"
+  const script = `#!/usr/bin/env node
+const fs = require('node:fs');
+if (process.argv.includes('--version')) { console.log('${opts.version ?? '1.10.0-fake'}'); process.exit(0); }
+const input = fs.readFileSync(0, 'utf8');
+fs.writeFileSync(process.env.FAKE_PI_DUMP, JSON.stringify({ args: process.argv.slice(2), input }));
+setTimeout(() => {
+  if (!input.startsWith('{')) return process.stdout.write(process.env.FAKE_PI_ANSWER);
+  const { round, history } = JSON.parse(input);
+  const trace = JSON.stringify(history);
+  if (trace.includes('HIDDEN_TEXT') || trace.includes('UNSAFE_VALUE')) process.exit(2);
+  const doc = history.find(row => row.hits)?.hits[0]?.path;
+  const calls = JSON.parse(process.env.FAKE_PLANS || 'null')?.[round - 1] ?? (
+    round === 1 ? [{tool:'search', query:'全文搜索'}] :
+    round === 2 && doc ? [{tool:'read', path:doc}] : []);
+  console.log(JSON.stringify({type:'turn_end', message:{role:'assistant',stopReason:'stop',
+    content:[{type:'text',text:JSON.stringify({calls})}]}}));
+}, ${opts.sleepMs ?? 0});
 `;
   await fsp.writeFile(exe, script, { mode: 0o755 });
   chmodSync(exe, 0o755);
@@ -82,14 +90,14 @@ test('agent answers carry verified citations only', async () => {
 
   // The child process received the system prompt, the transcribed question and
   // a tool-free invocation (no filesystem access when tools are not configured).
-  const args = (await fsp.readFile(dump, 'utf8')).split('[ARG]').filter(Boolean).map((chunk) => chunk.replace('[/ARG]', ''));
+  const { args, input: prompt } = JSON.parse(await fsp.readFile(dump, 'utf8'));
+  assert.ok(!args.some((arg: string) => arg.includes('查询接口超时怎么办？')));
   assert.ok(args.includes('--no-tools'), JSON.stringify(args));
   assert.ok(args.includes('--no-extensions'));
   assert.ok(args.includes('--no-session'));
   const systemIndex = args.indexOf('--system-prompt');
   assert.ok(systemIndex >= 0);
   assert.match(args[systemIndex + 1] ?? '', /知识库助手/);
-  const prompt = args[args.length - 1] ?? '';
   assert.ok(prompt.includes('查询接口超时怎么办？'), 'question must be in the prompt');
   assert.ok(prompt.includes('资料片段'), 'retrieved context must be provided to the agent');
   assert.ok(prompt.includes('全文搜索'), 'relevant document text must be in the prompt');
@@ -124,6 +132,10 @@ test('server secrets are stripped from the agent environment', async () => {
     `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "1.10.0-fake"; exit 0; fi
 printenv KH_TEST_SECRET_TOKEN > "${dump}"
+cat >/dev/null
+case "$*" in
+  *自主检索*) echo '${EVENT('{"calls":[]}').trim()}'; exit 0;;
+esac
 printf '%s' "$FAKE_PI_ANSWER"
 `,
     { mode: 0o755 },
@@ -189,7 +201,7 @@ test('agent refuses to run when the space disallows it', async () => {
   });
   const result = await fixture.runtime.agent.ask({ question: '搜索说明' });
   assert.equal(result.status, 'unavailable');
-  assert.ok(result.fallback);
+  assert.equal(result.fallback, null);
   await fixture.close();
 });
 
@@ -268,8 +280,97 @@ test('streamed ask exposes authorized retrieval stages and counts without raw Pi
   assert.ok(!data.includes(fixture.root));
   const lines = data.trim().split('\n').map(line => JSON.parse(line));
   const final = lines.pop();
-  assert.deepEqual(lines.map(line => line.progress.stage), ['searching', 'reading', 'generating', 'tool', 'writing', 'verifying']);
-  assert.equal(lines[2].progress.documents[0].directory, 'Guide');
-  assert.equal(lines[4].progress.characters, 2);
+  assert.deepEqual(lines.map(line => line.progress.stage), ['planning', 'tool', 'planning', 'tool', 'planning', 'generating', 'writing', 'verifying']);
+  assert.equal(lines[1].progress.target, '全文搜索');
+  assert.equal(lines[3].progress.target, 'Guide/01-全文搜索.md');
+  assert.equal(lines[6].progress.characters, 2);
   assert.equal(final.result.citations.length, 1);
+});
+
+test('multi-round tools use the current snapshot, public metadata and only read citations', async t => {
+  const { exe, env, dump } = await fakePi();
+  const guide = 'Guide/01-全文搜索.md';
+  const plans = [
+    [{ tool: 'list', path: '' }, { tool: 'fm', tag: '搜索' }, { tool: 'search', query: '不存在的检索词' }],
+    [{ tool: 'outline', path: guide }, { tool: 'related', path: guide }, { tool: 'search', query: '全文搜索' }],
+    [{ tool: 'read', path: '../config/config.yaml' }, { tool: 'read', path: '/etc/passwd' }, { tool: 'read', path: 'hidden.md' }],
+    [{ tool: 'read', path: 'draft.md' }, { tool: 'read', path: guide }, { tool: 'read', path: 'main/README.md' }],
+    [],
+  ];
+  const fixture = await createFixture({
+    config: agentConfig(exe, { ...env, FAKE_PLANS: JSON.stringify(plans),
+      FAKE_PI_ANSWER: EVENT('建议检查服务。[来源: Guide/01-全文搜索.md] [来源: main/README.md] [来源: ../Guide/01-全文搜索.md]') }),
+    files: {
+      'knowledge/demo/hidden.md': '---\nhidden: true\ntitle: HIDDEN_TEXT\n---\nHIDDEN_TEXT',
+      'knowledge/demo/draft.md': '---\ndraft: true\ntitle: HIDDEN_TEXT\n---\nHIDDEN_TEXT',
+      'knowledge/demo/note.md': '---\ntags: [搜索]\npassword: UNSAFE_VALUE\n---\n# 另一篇',
+    },
+  });
+  t.after(fixture.close);
+  const trace: any[] = [];
+  const result = await fixture.runtime.agent.ask({ question: '查资料', onProgress: step => trace.push(step) });
+  assert.equal(result.status, 'ok');
+  const tools = trace.filter(step => step.stage === 'tool');
+  assert.equal(tools.filter(step => step.blocked).length, 5);
+  assert.equal(tools.find(step => step.tool === 'fm').count, 2);
+  assert.ok(tools.find(step => step.tool === 'outline').count > 0);
+  assert.equal(tools.find(step => step.tool === 'related').count, 1);
+  assert.equal(tools.filter(step => step.tool === 'search').length, 2);
+  assert.deepEqual(result.citations.map(c => c.path), [guide]);
+  assert.deepEqual(result.usedDocuments.map(d => d.path), [guide]);
+  assert.doesNotMatch(JSON.stringify(trace), /passwd|config.yaml|hidden.md|draft.md|HIDDEN_TEXT|UNSAFE_VALUE/);
+  assert.match(JSON.parse(await fsp.readFile(dump, 'utf8')).input, /查询接口超时/);
+});
+
+test('unknown tools and additional arguments never execute or reach the event stream', async t => {
+  const { exe, env } = await fakePi();
+  const fixture = await createFixture({
+    config: agentConfig(exe, { ...env, FAKE_PLANS: JSON.stringify([
+      [{ tool: 'write', path: 'README.md', text: 'malicious' }],
+      [{ tool: 'read', path: 'README.md', space: 'other' }],
+    ]), FAKE_PI_ANSWER: EVENT('unexpected') }),
+  });
+  t.after(fixture.close);
+  const steps: any[] = [];
+  const result = await fixture.runtime.agent.ask({ question: '越权', onProgress: e => steps.push(e) });
+  assert.equal(result.status, 'error');
+  assert.ok(!steps.some(e => e.stage === 'tool'));
+  assert.match(await fsp.readFile(path.join(fixture.root, 'knowledge/demo/README.md'), 'utf8'), /欢迎使用/);
+});
+
+test('agent respects the total round and document budgets and rejects symlink swaps', async t => {
+  const { exe, env } = await fakePi();
+  const plans = [
+    [{ tool: 'read', path: 'link.md' }, { tool: 'read', path: 'README.md' }, { tool: 'read', path: 'Guide/01-全文搜索.md' }],
+    [{ tool: 'search', query: '全文搜索' }],
+  ];
+  const fixture = await createFixture({
+    config: agentConfig(exe, { ...env, FAKE_PLANS: JSON.stringify(plans), FAKE_PI_ANSWER: EVENT('结论 [来源: README.md]') },
+      { knowledge: { max_rounds: 1, max_documents: 2, max_context_chars: 2000 } }),
+    files: { 'knowledge/demo/link.md': '# 普通文件', 'outside.md': 'UNSAFE_VALUE' },
+  });
+  t.after(fixture.close);
+  const link = path.join(fixture.root, 'knowledge/demo/link.md');
+  await fsp.unlink(link);
+  await fsp.symlink(path.join(fixture.root, 'outside.md'), link);
+  const events: any[] = [];
+  const result = await fixture.runtime.agent.ask({ question: '测试', onProgress: e => events.push(e) });
+  assert.deepEqual(events.filter(e => e.stage === 'planning').map(e => e.round), [1]);
+  assert.equal(events.filter(e => e.blocked).length, 2);
+  assert.deepEqual(result.usedDocuments.map(d => d.path), ['README.md']);
+});
+
+test('Hermes uses a separate provider and fails closed when the runtime is missing', async t => {
+  const fixture = await createFixture({ config: baseConfig({ agent: {
+    enabled: true, provider: 'hermes',
+    hermes: { python: '/missing/hermes-python', model: 'local', base_url: 'http://localhost:8000/v1' },
+  } }) });
+  t.after(fixture.close);
+  const health = await fixture.runtime.agent.health();
+  assert.equal(health?.provider, 'hermes');
+  assert.equal(health?.available, false);
+  const result = await fixture.runtime.agent.ask({ question: '全文搜索' });
+  assert.equal(result.status, 'unavailable');
+  assert.ok(result.fallback?.total);
+  assert.doesNotMatch(JSON.stringify(health), /hermes-python|8000/);
 });

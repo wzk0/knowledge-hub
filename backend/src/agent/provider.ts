@@ -22,10 +22,10 @@ export interface AgentDetection {
   checkedAt: string;
 }
 
-export type PiProgress = { stage: 'writing'; characters: number } | { stage: 'tool'; tool: string };
+export type WritingProgress = { stage: 'writing'; characters: number };
 
 // Consume only completed event lines. Never forward raw model text or tool arguments.
-function progressReader(report: (event: PiProgress) => void) {
+function progressReader(report: (event: WritingProgress) => void) {
   let pending = '';
   let characters = 0;
   let lastUpdate = 0;
@@ -35,9 +35,6 @@ function progressReader(report: (event: PiProgress) => void) {
     for (const line of lines) {
       let event;
       try { event = JSON.parse(line); } catch { continue; }
-      if (event?.type === 'tool_execution_start' && ['read', 'grep', 'find', 'ls'].includes(event.toolName)) {
-        report({ stage: 'tool', tool: event.toolName });
-      }
       const delta = event?.assistantMessageEvent;
       if (event?.type !== 'message_update' || delta?.type !== 'text_delta' || typeof delta.delta !== 'string') continue;
       characters += Array.from(delta.delta).length;
@@ -50,20 +47,16 @@ function progressReader(report: (event: PiProgress) => void) {
 }
 
 export interface AgentRequest {
-  onProgress?: (event: PiProgress) => void;
+  onProgress?: (event: WritingProgress) => void;
   /** The user question, already validated/trimmed. */
   question: string;
   /** System prompt (already redacted of secrets). */
   systemPrompt: string;
-  /** Retrieved knowledge excerpts rendered as plain text. */
-  context: string;
-  /** Working directory; when tools are enabled it contains only authorized files. */
+  /** Empty, request-scoped working directory. */
   cwd: string;
   timeoutMs: number;
   maxOutputChars: number;
   signal?: AbortSignal;
-  /** Optional model override. */
-  model?: string;
 }
 
 export interface AgentAnswer {
@@ -138,17 +131,11 @@ export class PiAgentProvider implements AgentProvider {
 
   private baseArgs(): string[] {
     const pi = this.config.pi;
-    const args: string[] = [...pi.args];
-    if (pi.no_session) args.push('--no-session');
-    if (pi.no_context_files) args.push('--no-context-files');
-    if (pi.tools.length === 0) args.push('--no-tools');
-    else args.push('--tools', pi.tools.join(','));
-    args.push('--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates');
+    const args = ['--no-session', '--no-context-files', '--no-tools', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates'];
     if (pi.model) {
       if (pi.provider_name) args.push('--provider', pi.provider_name);
       args.push('--model', pi.model);
     }
-    args.push(...pi.extra_args);
     return args;
   }
 
@@ -177,7 +164,7 @@ export class PiAgentProvider implements AgentProvider {
     if (request.signal?.aborted) throw new AgentError('cancelled', 'agent request cancelled before start');
     const pi = this.config.pi;
     await fsp.mkdir(request.cwd, { recursive: true });
-    const args = [...this.baseArgs(), `--system-prompt`, request.systemPrompt, '--print', '--mode', 'json', request.question];
+    const args = [...this.baseArgs(), `--system-prompt`, request.systemPrompt, '--print', '--mode', 'json'];
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       ...pi.env,
@@ -225,6 +212,7 @@ export class PiAgentProvider implements AgentProvider {
     this.logger.info('agent call', { model: pi.model || null, timeoutMs: request.timeoutMs, args: commandArgs.length });
     const res: RunResult = await runCommand(command, commandArgs, {
       cwd: request.cwd,
+      stdin: request.question,
       env,
       timeoutMs: request.timeoutMs,
       maxOutputBytes: 8 * 1024 * 1024,

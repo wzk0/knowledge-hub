@@ -1463,7 +1463,7 @@ body.mermaid-lock {
   font-size: 13px;
   animation: pop-in 200ms ease-out;
 }
-.progress-title, .progress-step, .progress-docs li {
+.progress-title {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1483,15 +1483,25 @@ body.mermaid-lock {
   background: linear-gradient(90deg, transparent, var(--text-2), transparent);
   animation: doc-progress 1.8s ease-in-out infinite;
 }
-.progress-step { padding: 6px 0; animation: pop-in 180ms ease-out; }
-.progress-step span { margin-left: auto; color: var(--text-2); }
-.progress-step svg:last-child { color: var(--ok); }
-.progress-spin { animation: spin 1.2s linear infinite; }
-.progress-docs { margin: 4px 0 8px 7px; padding-left: 18px; border-left: 1px solid var(--border); }
-.progress-docs li { padding: 4px 0; color: var(--text-2); animation: pop-in 200ms ease-out; }
-.progress-docs :is(span,strong) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.progress-docs span { max-width: 42%; flex-shrink: 0; }
-.progress-docs strong { color: var(--text); font-weight: 450; }
+.retrieval-log { padding: 6px 4px 10px; color: var(--text-2); font-size: 13px; }
+.retrieval-log summary { cursor: pointer; }
+.retrieval-steps { margin: 6px 0; padding: 0; list-style: none; }
+.retrieval-steps li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 9px 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  animation: pop-in 170ms ease-out;
+}
+.retrieval-steps li + li { border-top: 1px solid var(--border); }
+.retrieval-steps strong { color: var(--text); font-size: 14px; font-weight: 500; }
+.retrieval-steps svg { margin-top: 2px; }
+.retrieval-steps :is(.step-label,.step-path,li > span) { font-size: 12px; }
+.retrieval-steps code { padding: 1px 5px; border-radius: 5px; background: var(--well); }
+.retrieval-steps li > span { font-variant-numeric: tabular-nums; }
 .ask-progress p { margin-top: 16px; font-size: 12px; color: var(--text-2); }
 .ask-result { display: flex; flex-direction: column; gap: 16px; padding: 6px 4px 16px; animation: pop-in 200ms ease-out; }
 .answer-block { min-width: 0; overflow-wrap: anywhere; }

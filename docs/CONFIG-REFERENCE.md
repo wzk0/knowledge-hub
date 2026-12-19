@@ -14,11 +14,11 @@
 | `app.timezone` | string | `Asia/Shanghai` |  |
 | `app.base_url` | string | `http://localhost:8080` | 对外访问地址，用于绝对链接 |
 | `app.base_path` | string | `/` | 反向代理子路径，例如 `/kb/`（修改需重启） |
-| `app.environment` | `production` | `development` | `production` | `production` / `development` |
+| `app.environment` | `production`、`development` | `production` | `production` / `development` |
 | `app.version_display` | boolean | `true` |  |
 | `app.welcome` | string | `""` |  |
 | `app.intro` | string | `""` |  |
-| `app.theme.default` | `system` | `light` | `dark` | `system` | `system` / `light` / `dark` |
+| `app.theme.default` | `system`、`light`、`dark` | `system` | `system` / `light` / `dark` |
 | `app.theme.allow_switch` | boolean | `true` |  |
 | `app.branding.logo` | string | `""` |  |
 | `app.branding.favicon` | string | `""` |  |
@@ -63,10 +63,10 @@
 | `space.exclude.dirs` | string[] | `[".git",".venv","venv","node_modules","__pycache__",".obsidian",".trash",".idea",".vscode"]` |  |
 | `space.exclude.files` | string[] | `[".DS_Store","Thumbs.db"]` |  |
 | `space.include_extensions` | string[] | `[".md",".markdown"]` |  |
-| `space.hidden_files` | `skip` | `include` | `skip` |  |
+| `space.hidden_files` | `skip`、`include` | `skip` |  |
 | `space.frontmatter.enabled` | boolean | `true` |  |
 | `space.frontmatter.strict` | boolean | `false` |  |
-| `space.sort` | `alpha` | `mtime` | `frontmatter` | `alpha` |  |
+| `space.sort` | `alpha`、`mtime`、`frontmatter` | `alpha` |  |
 | `space.max_document_size` | string | `1MB` |  |
 | `space.attachments.dir` | string | `""` |  |
 | `space.attachments.images_dir` | string | `""` |  |
@@ -77,7 +77,7 @@
 | `space.git.remote` | string | `""` |  |
 | `space.git.branch` | string | `main` |  |
 | `space.git.local_dir` | string | `""` |  |
-| `space.git.auth.type` | `none` | `token` | `ssh` | `none` |  |
+| `space.git.auth.type` | `none`、`token`、`ssh` | `none` |  |
 | `space.git.auth.token_env` | string | `""` |  |
 | `space.git.auth.username` | string | `""` |  |
 | `space.git.auth.ssh_key_path` | string | `""` |  |
@@ -101,7 +101,7 @@
 | `markdown.toc.enabled` | boolean | `true` |  |
 | `markdown.toc.min_depth` | integer | `2` |  |
 | `markdown.toc.max_depth` | integer | `4` | 右侧 TOC 的最大标题层级 |
-| `markdown.anchors.style` | `github` | `hash` | `github` |  |
+| `markdown.anchors.style` | `github`、`hash` | `github` |  |
 | `markdown.anchors.prefix` | string | `""` |  |
 | `markdown.anchors.duplicate_suffix` | boolean | `true` |  |
 | `markdown.links.external_new_tab` | boolean | `true` |  |
@@ -113,7 +113,7 @@
 | `markdown.frontmatter.render` | boolean | `false` |  |
 | `markdown.max_document_size` | string | `1MB` |  |
 | `search.enabled` | boolean | `true` | 关闭后不建索引，`/search` 返回 404 |
-| `search.default_mode` | `fulltext` | `agent` | `fulltext` |  |
+| `search.default_mode` | `fulltext`、`agent` | `fulltext` |  |
 | `search.result_limit` | integer | `30` |  |
 | `search.snippet_length` | integer | `180` |  |
 | `search.context_length` | integer | `40` |  |
@@ -126,7 +126,7 @@
 | `search.weights.category` | number | `2` |  |
 | `search.bm25.k1` | number | `1.2` |  |
 | `search.bm25.b` | number | `0.75` |  |
-| `search.chinese.mode` | `bigram` | `unigram` | `bigram` | `bigram`（默认，支持 2 字中文查询）或 `unigram` |
+| `search.chinese.mode` | `bigram`、`unigram` | `bigram` | `bigram`（默认，支持 2 字中文查询）或 `unigram` |
 | `search.chinese.stopwords` | string[] | `[]` |  |
 | `search.fuzzy.enabled` | boolean | `false` |  |
 | `search.fuzzy.max_distance` | integer | `1` |  |
@@ -143,9 +143,9 @@
 | `search.index.snapshot` | boolean | `true` |  |
 | `search.exclude.dirs` | string[] | `[]` |  |
 | `search.exclude.files` | string[] | `[]` |  |
-| `search.sort` | `relevance` | `updated` | `title` | `relevance` |  |
+| `search.sort` | `relevance`、`updated`、`title` | `relevance` |  |
 | `agent.enabled` | boolean | `false` | 关闭时前端不显示智能检索，普通搜索不受影响 |
-| `agent.provider` | `pi` | `none` | `pi` | 当前支持 `pi` |
+| `agent.provider` | `pi`、`hermes`、`none` | `pi` | 支持 `pi`、`hermes`、`none` |
 | `agent.default_timeout` | string | `120s` |  |
 | `agent.max_output_length` | integer | `12000` |  |
 | `agent.max_concurrency` | integer | `2` |  |
@@ -164,7 +164,7 @@
 | `agent.pi.model` | string | `""` |  |
 | `agent.pi.provider_name` | string | `""` |  |
 | `agent.pi.api_key_env` | string | `""` | 模型 API Key 的环境变量名 |
-| `agent.pi.tools` | string[] | `[]` | 留空 = 不给工具（仅使用检索到的片段）；填写后限制为白名单工具并隔离工作目录 |
+| `agent.pi.tools` | string[] | `[]` | 固定为空。模型的检索请求由后端执行 |
 | `agent.pi.timeout` | string | `120s` |  |
 | `agent.pi.max_output_length` | integer | `12000` |  |
 | `agent.pi.no_session` | boolean | `true` |  |
@@ -173,8 +173,13 @@
 | `agent.pi.sandbox.enabled` | boolean | `false` |  |
 | `agent.pi.sandbox.command` | string | `bwrap` |  |
 | `agent.pi.sandbox.args` | string[] | `[]` |  |
+| `agent.hermes.python` | string | `python3` | 安装了 Hermes Agent 的 Python 解释器 |
+| `agent.hermes.model` | string | `""` | Hermes 选用的模型名称 |
+| `agent.hermes.base_url` | string | `""` | 兼容 Chat Completions 的模型服务地址 |
+| `agent.hermes.api_key_env` | string | `""` | 模型 API Key 的环境变量名 |
 | `agent.knowledge.cross_space` | boolean | `false` |  |
 | `agent.knowledge.include_images` | boolean | `false` |  |
+| `agent.knowledge.max_rounds` | integer | `5` | 自主检索轮数上限，每轮至多 3 次只读操作 |
 | `agent.knowledge.max_documents` | integer | `30` |  |
 | `agent.knowledge.max_context_chars` | integer | `24000` |  |
 | `agent.knowledge.max_file_bytes` | string | `512KB` |  |
@@ -227,14 +232,14 @@
 | `security.redact_patterns` | string[] | `["token","authorization","api[_-]?key","secret","password","passwd","credential"]` | 日志脱敏正则（不区分大小写） |
 | `security.allow_svg` | boolean | `true` |  |
 | `security.max_url_length` | integer | `2048` |  |
-| `logging.level` | `debug` | `info` | `warn` | `error` | `info` | `debug` / `info` / `warn` / `error`（可热加载） |
+| `logging.level` | `debug`、`info`、`warn`、`error` | `info` | `debug` / `info` / `warn` / `error`（可热加载） |
 | `logging.console` | boolean | `true` |  |
 | `logging.file` | boolean | `true` |  |
 | `logging.dir` | string | `""` |  |
 | `logging.file_name` | string | `knowledge-hub.log` |  |
 | `logging.max_size` | string | `20MB` |  |
 | `logging.backup_count` | integer | `5` |  |
-| `logging.format` | `text` | `json` | `text` |  |
+| `logging.format` | `text`、`json` | `text` |  |
 | `logging.redact_secrets` | boolean | `true` |  |
 | `logging.access_log` | boolean | `true` |  |
 | `logging.search_log` | boolean | `false` |  |
@@ -273,7 +278,7 @@
 | `ui.animations` | boolean | `true` |  |
 | `ui.nav_default_expanded` | boolean | `true` |  |
 | `ui.strip_order_prefix` | boolean | `true` | 侧边栏隐藏 `01-` 这类排序前缀（路径不变） |
-| `ui.mobile_nav` | `drawer` | `bottom` | `drawer` |  |
+| `ui.mobile_nav` | `drawer`、`bottom` | `drawer` |  |
 | `ui.content_width` | string | `820px` | 正文最大宽度 |
 | `ui.font_family` | string | `system` |  |
 | `ui.font_size` | string | `16px` |  |
@@ -297,5 +302,5 @@
 | `KH_AGENT_ENABLED` / `KH_AGENT_PROVIDER` / `KH_AGENT_EXECUTABLE` / `KH_AGENT_MODEL` | Agent |
 | `KH_SCHEDULER_ENABLED` / `KH_GIT_ENABLED` | 调度器与 Git |
 | `*_GIT_TOKEN` 等 | 由 `space.git.auth.token_env` 指定的敏感值 |
-| `AGENT_API_KEY` 等 | 由 `agent.pi.api_key_env` 指定的敏感值 |
+| `AGENT_API_KEY` 等 | 由所选提供方的 `api_key_env` 指定的敏感值 |
 

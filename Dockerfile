@@ -37,6 +37,7 @@ COPY --from=build /build/backend/dist ./backend/dist
 COPY --from=build /build/frontend/dist ./frontend/dist
 COPY config/config.example.yaml ./config/config.example.yaml
 COPY config/prompts ./config/prompts
+COPY config/skills ./config/skills
 COPY docs ./docs
 
 # Runtime data and user content are mounted as volumes; keep the tree writable

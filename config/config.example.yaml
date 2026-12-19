@@ -214,8 +214,8 @@ search:
 # Agent（可选；关闭时不影响任何阅读与搜索）
 # -----------------------------------------------------------------------------
 agent:
-  enabled: false                   # 改 true 前先确认 `pi` 可执行且已配置模型
-  provider: "pi"                   # pi | none
+  enabled: false                   # 改 true 前确认所选推理程序和模型可用
+  provider: "pi"                   # pi | hermes | none
   default_timeout: "120s"
   max_output_length: 12000
   max_concurrency: 2
@@ -233,12 +233,12 @@ agent:
   pi:
     executable: "pi"               # 或绝对路径 /usr/local/bin/pi
     working_directory: ""          # 空 = data/tmp/agent
-    args: []                       # 追加到命令行前的参数
+    args: []                       # 只读模式固定为空
     env: {}                        # 额外环境变量（不要写密钥，用 api_key_env）
     model: ""                      # 例如 "ali/deepseek-v4.1-flash-1017"，空 = pi 默认
     provider_name: ""              # 例如 "ali"
     api_key_env: ""                # 例如 "AGENT_API_KEY"
-    tools: []                      # 空 = 默认 read,grep（只看知识目录）
+    tools: []                      # 必须为空，检索由知识库只读工具执行
     timeout: "120s"
     max_output_length: 12000
     no_session: true
@@ -248,7 +248,13 @@ agent:
       enabled: false               # true = 通过 bwrap 进一步隔离（容器内通常不需要）
       command: "bwrap"
       args: []
+  hermes:                          # 可选，安装 Hermes Agent 的独立 Python 环境
+    python: "python3"                # 例如 /opt/hermes/.venv/bin/python
+    model: ""                        # 模型名称
+    base_url: ""                     # 兼容 Chat Completions 的推理服务地址
+    api_key_env: ""                  # 只写凭据的环境变量名
   knowledge:
+    max_rounds: 5                    # 每轮最多 3 个只读操作，最后另生成一次回答
     cross_space: false
     include_images: false
     max_documents: 30

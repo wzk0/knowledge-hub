@@ -1,44 +1,65 @@
-import { Check, FileText, Folder, Search, Sparkles, LoaderCircle } from 'lucide-react';
-import type { AskProgress } from '../lib/types';
+import { BookOpen, FileSearch, Folder, ListTree, Network, Search, Sparkles } from 'lucide-react';
+import type { AskProgress, ToolStep } from '../lib/types';
 
-export default function AskProgressView({ events, elapsed }: { events: AskProgress[]; elapsed: number }) {
-  const reading = events.find(event => event.stage === 'reading');
-  const context = events.find(event => event.stage === 'generating');
+const tools = {
+  list: [Folder, '浏览目录', '项'],
+  search: [Search, '全文搜索', '篇'],
+  fm: [FileSearch, '筛选元数据', '篇'],
+  outline: [ListTree, '查看提纲', '节'],
+  related: [Network, '查找关联', '篇'],
+  read: [BookOpen, '阅读原文', '字'],
+} as const;
+
+function Steps({ steps, live = false }: { steps: ToolStep[]; live?: boolean }) {
+  return (
+    <ol className="retrieval-steps" aria-label="检索记录">
+      {(live ? steps.slice().reverse() : steps).map((step, index) => {
+        const [Icon, label, unit] = tools[step.tool];
+        const target = step.target || (step.tool === 'list' ? '根目录' : '全部文档');
+        return (
+          <li key={live ? steps.length - index - 1 : index} data-tool={step.tool}>
+            <Icon size={16} />
+            <div>
+              <div className="step-label">第 {step.round} 轮 · {label} <code>{step.tool}</code></div>
+              {!step.blocked && <strong>{step.title || target}</strong>}
+              {step.query && <div className="step-path">定位「{step.query}」</div>}
+              {step.title && <div className="step-path">{step.target}</div>}
+            </div>
+            <span>{step.blocked ? '未执行' : `${step.count} ${unit}`}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export default function AskProgressView({ events, elapsed, busy }: { events: AskProgress[]; elapsed: number; busy: boolean }) {
+  const steps = events.filter((event): event is ToolStep => event.stage === 'tool');
+  if (!busy) {
+    if (!steps.length) return null;
+    return (
+      <details className="retrieval-log">
+        <summary>检索记录 · {steps.length} 步</summary>
+        <Steps steps={steps} />
+      </details>
+    );
+  }
   const current = events.at(-1);
-  const tools = events.filter(event => event.stage === 'tool');
   const status = current?.stage === 'verifying' ? '正在核对引用'
-    : current?.stage === 'writing' ? `正在生成回答 · 已生成 ${current.characters} 字`
-    : current?.stage === 'tool' ? `Pi 正在调用 ${current.tool}`
-    : context ? 'Pi 正在整理回答'
-    : reading ? '正在提取相关段落'
+    : current?.stage === 'writing' ? `正在生成回答 · ${current.characters} 字`
+    : current?.stage === 'generating' ? `正在整理 ${current.count} 篇原文`
     : current?.stage === 'queued' ? '正在排队'
-    : current?.stage === 'searching' ? '正在检索全文索引' : '正在连接知识库';
+    : current && 'round' in current ? `第 ${current.round} 轮 · ${current.stage === 'planning' ? '正在分析检索线索' : '正在核对资料'}`
+    : '正在连接知识库';
 
   return (
     <section className="ask-progress" aria-label="问答进度">
       <div className="progress-title">
-        <Sparkles size={17} />
-        <strong>{status}</strong>
-        <span className="spacer" />
-        <time>{elapsed} 秒</time>
+        <Sparkles size={17} /><strong>{status}</strong>
+        <span className="spacer" /><time>{elapsed} 秒</time>
       </div>
       <div className="progress-track" />
-      <div className="progress-step">
-        <Search size={16} />全文检索
-        {reading && <><span>命中 {reading.total} 篇</span><Check size={15} /></>}
-      </div>
-      {context && <>
-        <div className="progress-step"><FileText size={16} />提取段落<span>已选用 {context.count} 篇</span><Check size={15} /></div>
-        <ul className="progress-docs">
-          {context.documents.map((doc, i) => (
-            <li key={i} title={doc.title}>
-              <Folder size={14} /><span>{doc.directory || '根目录'}</span><strong>{doc.title}</strong>
-            </li>
-          ))}
-        </ul>
-        {tools.length > 0 && <div className="progress-step">已调用 {tools.map(item => item.tool).join('、')}</div>}
-        <div className="progress-step"><LoaderCircle className="progress-spin" size={16} />{current?.stage === 'verifying' ? '检查出处' : '生成回答'}</div>
-      </>}
+      <Steps steps={steps} live />
       <p>关闭面板后仍会继续回答。右上角的星光恢复原色时，即可查看结果。</p>
     </section>
   );

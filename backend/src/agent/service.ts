@@ -10,9 +10,10 @@ import path from 'node:path';
 import type { AgentConfig, RawConfig } from '../config/schema.ts';
 import type { Logger } from '../core/logger.ts';
 import { ContentService } from '../content/service.ts';
-import { SearchIndex, type SearchHit, type SearchResponse } from '../search/index.ts';
-import { tokenizeQuery } from '../search/tokenizer.ts';
-import { AgentError, PiAgentProvider, agentWorkdir, type AgentDetection, type AgentProvider, type PiProgress } from './provider.ts';
+import { SearchIndex, type SearchResponse } from '../search/index.ts';
+import { HermesAgentProvider } from './hermes.ts';
+import { canRead, retrieve, type ToolStep } from './retrieval.ts';
+import { AgentError, PiAgentProvider, agentWorkdir, type AgentDetection, type AgentProvider, type WritingProgress } from './provider.ts';
 
 export type AskStatus = 'ok' | 'disabled' | 'unavailable' | 'timeout' | 'cancelled' | 'error' | 'busy';
 
@@ -47,10 +48,10 @@ export interface AskResult {
   cached: boolean;
 }
 
-export type AskProgress = PiProgress
-  | { stage: 'queued' | 'searching' | 'verifying' }
-  | { stage: 'reading'; total: number }
-  | { stage: 'generating'; count: number; documents: { title: string; directory: string }[] };
+export type AskProgress = WritingProgress | ToolStep
+  | { stage: 'queued' | 'verifying' }
+  | { stage: 'planning'; round: number }
+  | { stage: 'generating'; count: number };
 
 export interface AskInput {
   onProgress?: (event: AskProgress) => void;
@@ -99,6 +100,8 @@ export class AgentService {
     this.index = index;
     if (this.agentConfig.enabled && this.agentConfig.provider === 'pi') {
       this.provider = new PiAgentProvider(this.agentConfig, logger);
+    } else if (this.agentConfig.enabled && this.agentConfig.provider === 'hermes') {
+      this.provider = new HermesAgentProvider(this.agentConfig);
     }
   }
 
@@ -136,10 +139,6 @@ export class AgentService {
   allowedSpaces(): string[] {
     const space = this.config.spaces[0];
     return space && space.agent.allowed ? [space.id] : [];
-  }
-
-  private cacheKey(input: AskInput): string {
-    return createHash('sha1').update(input.question.trim()).digest('hex');
   }
 
   private readCache(key: string): AskResult | null {
@@ -201,46 +200,68 @@ export class AgentService {
   async ask(input: AskInput): Promise<AskResult> {
     const started = Date.now();
     const question = input.question.trim().slice(0, 2000);
-    const fallback = this.config.search.enabled ? this.index.query(question, { limit: 8 }) : null;
-
-    if (!this.enabled || !this.provider) {
-      return this.result('disabled', fallback, '智能检索未启用（agent.enabled=false）', started);
-    }
-    const detection = await this.health();
-    if (!detection?.available) {
-      return this.result('unavailable', fallback, detection?.reason ?? 'Agent 不可用', started);
-    }
-    if (!question) return this.result('error', fallback, '问题为空', started);
-
-    const key = this.cacheKey({ ...input, question });
+    const spaceIds = this.allowedSpaces();
+    const spaceId = spaceIds[0];
+    if (!this.enabled || !this.provider) return this.result('disabled', null, '智能检索未启用', started);
+    if (!spaceId) return this.result('unavailable', null, '知识库未授权给 Agent（space.agent.allowed=false）', started);
+    if (!question) return this.result('error', null, '问题为空', started);
+    const snapshot = await this.content.scan(spaceId);
+    const fallback = () => {
+      if (!this.config.search.enabled || !this.content.isCurrent(snapshot) || !this.allowedSpaces().includes(spaceId)) return null;
+      const results = this.index.query(question, { spaceIds, limit: 8 });
+      const hits = results.hits.filter(hit => {
+        const entry = snapshot.byRel.get(hit.path);
+        return hit.spaceId === spaceId && entry && canRead(entry, this.agentConfig.knowledge);
+      });
+      return { ...results, hits, total: hits.length, spaces: results.spaces.map(s => ({ ...s, count: hits.length })) };
+    };
+    const key = createHash('sha256').update(JSON.stringify([spaceId, snapshot.scannedAt, question])).digest('hex');
     const cached = this.readCache(key);
     if (cached) return cached;
-
-    const spaceIds = this.allowedSpaces();
-    if (spaceIds.length === 0) {
-      return this.result('unavailable', fallback, '知识库未授权给 Agent（space.agent.allowed=false）', started);
-    }
-
+    const detection = await this.health();
+    if (!detection?.available) return this.result('unavailable', fallback(), detection?.reason ?? 'Agent 不可用', started);
     try {
-      if (input.signal?.aborted) return this.result('cancelled', fallback, '已取消', started);
+      if (input.signal?.aborted) return this.result('cancelled', null, '已取消', started);
       if (this.running >= this.agentConfig.max_concurrency) input.onProgress?.({ stage: 'queued' });
       await this.acquire(input.signal);
     } catch (err) {
       const kind = (err as AgentError).message === 'busy' ? 'busy' : 'cancelled';
-      return this.result(kind as AskStatus, fallback, kind === 'busy' ? '当前智能检索任务已满，请稍后再试' : '已取消', started);
+      return this.result(kind as AskStatus, kind === 'busy' ? fallback() : null, kind === 'busy' ? '当前智能检索任务已满，请稍后再试' : '已取消', started);
     }
 
     const jobId = randomUUID();
     const workdir = agentWorkdir(this.agentConfig.pi.working_directory, jobId);
     try {
-      if (input.signal?.aborted) return this.result('cancelled', fallback, '已取消', started);
-      input.onProgress?.({ stage: 'searching' });
-      const retrieval = await this.buildContext(question, spaceIds, input.onProgress);
+      if (input.signal?.aborted) return this.result('cancelled', null, '已取消', started);
+      const provider = this.provider;
+      const config = this.agentConfig;
+      const deadline = Date.now() + config.default_timeout;
+      const check = () => {
+        if (input.signal?.aborted) throw new AgentError('cancelled', '已取消');
+        if (Date.now() >= deadline) throw new AgentError('timeout', '检索超时');
+        if (!this.content.isCurrent(snapshot) || !this.allowedSpaces().includes(spaceId)) {
+          throw new AgentError('error', '知识库已更新，请重试');
+        }
+      };
+      const infer = ({ question, systemPrompt }: { question: string; systemPrompt: string }, final = false) => {
+        check();
+        const pi = provider.name === 'pi';
+        return provider.ask({
+          question, systemPrompt, cwd: workdir, signal: input.signal,
+          timeoutMs: Math.max(1, Math.min(pi ? config.pi.timeout : config.default_timeout, deadline - Date.now())),
+          maxOutputChars: final ? Math.min(config.max_output_length, pi ? config.pi.max_output_length : Infinity) : 4096,
+          onProgress: final ? input.onProgress : undefined,
+        });
+      };
+      const retrieval = await retrieve({
+        snapshot, content: this.content, index: this.index, question, infer, check,
+        limits: config.knowledge, report: input.onProgress,
+      });
+      check();
       if (retrieval.documents.length === 0) {
-        const result = this.result('ok', fallback, null, started);
-        result.answer = '知识库中没有找到与该问题相关的文档，因此无法给出有依据的回答。可以换一个关键词，或先在知识库中补充相关资料。';
+        const result = this.result('ok', fallback(), null, started);
+        result.answer = '本次检索未获得可用的文档原文，暂时无法给出有依据的回答。可以换一个关键词，或先在知识库中补充相关资料。';
         result.usedDocuments = [];
-        this.writeCache(key, result);
         return result;
       }
       const systemPrompt = await this.systemPrompt();
@@ -254,32 +275,16 @@ export class AgentService {
         '',
         '请只依据上面的片段回答；每条事实后用 [来源: 空间/路径#锚点] 标注。不要尝试读取文件或调用工具。',
       ].join('\n');
-      input.onProgress?.({
-        stage: 'generating',
-        count: retrieval.documents.length,
-        documents: retrieval.documents.slice(0, 6).map(doc => ({
-          title: doc.title,
-          directory: doc.path.split('/').slice(0, -1).join(' / '),
-        })),
-      });
-      const answer = await (this.provider as AgentProvider).ask({
-        question: prompt,
-        systemPrompt,
-        context: retrieval.contextText,
-        cwd: workdir,
-        timeoutMs: Math.min(this.agentConfig.pi.timeout, this.agentConfig.default_timeout),
-        maxOutputChars: Math.min(this.agentConfig.pi.max_output_length, this.agentConfig.max_output_length),
-        signal: input.signal,
-        onProgress: input.onProgress,
-        model: this.agentConfig.pi.model || undefined,
-      });
+      input.onProgress?.({ stage: 'generating', count: retrieval.documents.length });
+      const answer = await infer({ question: prompt, systemPrompt }, true);
+      check();
       input.onProgress?.({ stage: 'verifying' });
       const citations = this.verifyCitations(answer.text, retrieval.documents);
       const result: AskResult = {
         status: 'ok',
         answer: answer.text,
         citations,
-        usedDocuments: retrieval.documents.map((d) => ({ spaceId: d.spaceId, path: d.path, title: d.title, url: d.url, score: d.score })),
+        usedDocuments: retrieval.documents,
         fallback: null,
         message: citations.length === 0 ? '回答未包含可验证的文档引用，请以下方相关文档自行核对。' : null,
         model: answer.model,
@@ -292,8 +297,8 @@ export class AgentService {
     } catch (err) {
       const e = err as AgentError;
       const status: AskStatus = e.kind === 'timeout' ? 'timeout' : e.kind === 'cancelled' ? 'cancelled' : 'error';
-      this.logger.warn('agent failed', { status, error: e.message, detail: e.detail });
-      const result = this.result(status, fallback, e.message, started);
+      this.logger.warn('agent failed', { status });
+      const result = this.result(status, status === 'cancelled' ? null : fallback(), null, started);
       if (status === 'timeout') result.message = `智能检索超时（${Math.round(this.agentConfig.default_timeout / 1000)} 秒），已降级为普通搜索结果。`;
       if (status === 'error') result.message = '智能检索失败，已降级为普通搜索结果。';
       return result;
@@ -305,57 +310,6 @@ export class AgentService {
 
   private result(status: AskStatus, fallback: SearchResponse | null, message: string | null, started: number): AskResult {
     return { status, answer: null, citations: [], usedDocuments: [], fallback, message, model: null, took: Date.now() - started, cached: false };
-  }
-
-  /** Retrieval + prompt context. Only authorized spaces are read. */
-  private async buildContext(question: string, spaceIds: string[], report?: AskInput['onProgress']): Promise<{
-    contextText: string;
-    documents: { spaceId: string; path: string; title: string; url: string; score: number; spaceName: string }[];
-  }> {
-    const parsed = tokenizeQuery(question, { bigram: this.config.search.chinese.mode === 'bigram' });
-    const terms = parsed.terms.slice(0, 24);
-    const search = this.index.query(question, { spaceIds, limit: this.agentConfig.knowledge.max_documents + 10 });
-    const hits: SearchHit[] = search.hits;
-    report?.({ stage: 'reading', total: search.total });
-    const perDocBudget = Math.max(600, Math.floor(this.agentConfig.knowledge.max_context_chars / Math.max(1, Math.min(hits.length, this.agentConfig.knowledge.max_documents))));
-    const documents: { spaceId: string; path: string; title: string; url: string; score: number; spaceName: string }[] = [];
-    const blocks: string[] = [];
-    let used = 0;
-
-    for (const hit of hits.slice(0, this.agentConfig.knowledge.max_documents)) {
-      if (used >= this.agentConfig.knowledge.max_context_chars) break;
-      try {
-        const space = this.content.space(hit.spaceId);
-        const content = await this.content.read(hit.spaceId, hit.path);
-        if (content.size > this.agentConfig.knowledge.max_file_bytes) continue;
-        const structure = this.content.structureOf(content.body);
-        let text = selectExcerpts(structure.paragraphs, terms, hit.pid, perDocBudget);
-        if (!text) {
-          const startIndex = hit.pid ? structure.paragraphs.findIndex((p) => p.pid === hit.pid) : 0;
-          text = structure.paragraphs.slice(Math.max(0, startIndex), startIndex + 8).map((p) => p.text).join('\n');
-        }
-        if (text.length > perDocBudget) text = `${text.slice(0, perDocBudget)}…`;
-        const block = [
-          `### 文档: ${hit.path}`,
-          `标题: ${hit.title}`,
-          hit.tags.length ? `标签: ${hit.tags.join(', ')}` : '',
-          '内容:',
-          text,
-        ]
-          .filter(Boolean)
-          .join('\n');
-        if (used + block.length > this.agentConfig.knowledge.max_context_chars) break;
-        used += block.length;
-        blocks.push(block);
-        documents.push({ spaceId: hit.spaceId, path: hit.path, title: hit.title, url: hit.url, score: hit.score, spaceName: hit.spaceName });
-      } catch (err) {
-        this.logger.debug('skipping document for context', { path: hit.path, error: (err as Error).message });
-      }
-    }
-    return {
-      contextText: blocks.join('\n\n---\n\n'),
-      documents,
-    };
   }
 
   private async systemPrompt(): Promise<string> {
@@ -407,22 +361,7 @@ export class AgentService {
   }
 
   private matchDocument(candidate: string, allowed: { spaceId: string; path: string; title: string }[]): { spaceId: string; path: string; title: string } | null {
-    const normalized = candidate.replace(/^\/+/, '');
-    for (const doc of allowed) {
-      const prefixed = `${doc.spaceId}/${doc.path}`;
-      if (normalized === prefixed || normalized === doc.path || normalized.endsWith(doc.path)) return doc;
-    }
-    // Path might be real but outside the retrieved set: accept only if it exists
-    // in an authorized space.
-    const spaceId = normalized.split('/')[0] ?? '';
-    const rel = normalized.slice(spaceId.length + 1);
-    if (allowed.some((a) => a.spaceId === spaceId) && this.content.exists(spaceId, rel)) {
-      const space = this.content.space(spaceId);
-      if (space && this.allowedSpaces().includes(spaceId)) {
-        return { spaceId, path: rel, title: rel };
-      }
-    }
-    return null;
+    return allowed.find(doc => candidate === doc.path || candidate === `${doc.spaceId}/${doc.path}`) ?? null;
   }
 
   /* ---------------- async jobs ---------------- */
@@ -485,59 +424,6 @@ export class AgentService {
   get stats(): { enabled: boolean; detection: AgentDetection | null; running: number; queued: number; jobs: number } {
     return { enabled: this.enabled, detection: this.detection, running: this.running, queued: this.queue.length, jobs: this.jobs.size };
   }
-}
-
-/**
- * Pick the paragraphs that actually mention the query, so the agent sees the
- * relevant section instead of only the top of a long document. Falls back to
- * the paragraph that produced the search hit.
- */
-export function selectExcerpts(
-  paragraphs: { pid: string; text: string }[],
-  terms: string[],
-  hitPid: string | null,
-  budget: number,
-): string {
-  if (paragraphs.length === 0) return '';
-  const normalized = paragraphs.map((p) => p.text.toLowerCase());
-  const scores = normalized.map((text) => terms.reduce((n, term) => (term && text.includes(term) ? n + 1 : n), 0));
-  const hitIndex = hitPid ? paragraphs.findIndex((p) => p.pid === hitPid) : -1;
-
-  const windows: { start: number; end: number; score: number }[] = [];
-  const ranked = scores
-    .map((score, index) => ({ score, index }))
-    .filter((entry) => entry.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 4);
-  for (const entry of [...ranked, ...(hitIndex >= 0 ? [{ score: 1, index: hitIndex }] : [])]) {
-    windows.push({ start: Math.max(0, entry.index - 1), end: Math.min(paragraphs.length - 1, entry.index + 2), score: entry.score });
-  }
-  // Always include the opening paragraph for context.
-  windows.push({ start: 0, end: Math.min(1, paragraphs.length - 1), score: 1 });
-
-  const merged: { start: number; end: number }[] = [];
-  for (const window of windows.sort((a, b) => a.start - b.start)) {
-    const last = merged[merged.length - 1];
-    if (last && window.start <= last.end + 1) last.end = Math.max(last.end, window.end);
-    else merged.push({ start: window.start, end: window.end });
-  }
-
-  const parts: string[] = [];
-  let used = 0;
-  for (const window of merged) {
-    const chunk = paragraphs
-      .slice(window.start, window.end + 1)
-      .map((p) => p.text)
-      .join('\n');
-    if (used + chunk.length > budget) {
-      const remaining = budget - used;
-      if (remaining > 200) parts.push(`${chunk.slice(0, remaining)}…`);
-      break;
-    }
-    used += chunk.length;
-    parts.push(chunk);
-  }
-  return parts.join('\n…\n');
 }
 
 export function sanitizeQuestion(input: unknown): string {

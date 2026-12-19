@@ -340,7 +340,7 @@ const searchSchema = z.object({
 
 const agentSchema = z.object({
   enabled: z.boolean().default(false),
-  provider: z.enum(['pi', 'none']).default('pi'),
+  provider: z.enum(['pi', 'hermes', 'none']).default('pi'),
   default_timeout: duration('120s'),
   max_output_length: z.number().int().min(1000).max(1_000_000).default(12000),
   max_concurrency: z.number().int().min(1).max(8).default(2),
@@ -376,10 +376,17 @@ const agentSchema = z.object({
         .prefault({}),
     })
     .prefault({}),
+  hermes: z.object({
+    python: z.string().default('python3'),
+    model: z.string().default(''),
+    base_url: z.string().default(''),
+    api_key_env: z.string().default(''),
+  }).prefault({}),
   knowledge: z
     .object({
       cross_space: z.boolean().default(false),
       include_images: z.boolean().default(false),
+      max_rounds: z.number().int().min(1).max(10).default(5),
       max_documents: z.number().int().min(1).max(200).default(30),
       max_context_chars: z.number().int().min(2000).max(1_000_000).default(24000),
       max_file_bytes: sizeString('512KB'),

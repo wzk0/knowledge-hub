@@ -159,8 +159,9 @@ async function main(): Promise<number> {
       if (config.space.git.enabled && config.space.git.auth.type === 'token' && config.space.git.auth.token_env) {
         if (!process.env[config.space.git.auth.token_env]) missing.push(`${config.space.git.auth.token_env} (space.git.auth.token_env)`);
       }
-      if (config.agent.enabled && config.agent.pi.api_key_env && !process.env[config.agent.pi.api_key_env]) {
-        missing.push(`${config.agent.pi.api_key_env} (agent.pi.api_key_env)`);
+      const agentKey = config.agent[config.agent.provider === 'hermes' ? 'hermes' : 'pi'].api_key_env;
+      if (config.agent.enabled && agentKey && !process.env[agentKey]) {
+        missing.push(`${agentKey} (agent.${config.agent.provider}.api_key_env)`);
       }
       const present = 2;
       if (missing.length === 0) {

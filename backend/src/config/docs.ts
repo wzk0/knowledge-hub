@@ -33,9 +33,14 @@ const NOTES: Record<string, string> = {
   'search.index.watch': '监听文件变化做增量索引',
   'search.index.rebuild_on_start': 'true = 忽略快照强制重建',
   'agent.enabled': '关闭时前端不显示智能检索，普通搜索不受影响',
-  'agent.provider': '当前支持 `pi`',
+  'agent.provider': '支持 `pi`、`hermes`、`none`',
+  'agent.hermes.python': '安装了 Hermes Agent 的 Python 解释器',
+  'agent.hermes.base_url': '兼容 Chat Completions 的模型服务地址',
+  'agent.hermes.model': 'Hermes 选用的模型名称',
+  'agent.hermes.api_key_env': '模型 API Key 的环境变量名',
+  'agent.knowledge.max_rounds': '自主检索轮数上限，每轮至多 3 次只读操作',
   'agent.pi.executable': 'pi 可执行文件路径',
-  'agent.pi.tools': '留空 = 不给工具（仅使用检索到的片段）；填写后限制为白名单工具并隔离工作目录',
+  'agent.pi.tools': '固定为空。模型的检索请求由后端执行',
   'agent.pi.api_key_env': '模型 API Key 的环境变量名',
   'agent.knowledge.allowed_spaces': '留空 = 使用各空间 `agent.allowed`',
   'agent.prompt.system_file': '系统提示词文件路径（可自定义）',
@@ -67,11 +72,11 @@ interface JsonSchemaNode {
 
 function typeOf(node: JsonSchemaNode): string {
   if (!node) return 'any';
-  if (node.enum) return node.enum.map((v) => `\`${String(v)}\``).join(' | ');
+  if (node.enum) return node.enum.map((v) => `\`${String(v)}\``).join('、');
   if (node.type === 'array') return `${typeOf(node.items ?? {})}[]`;
   if (node.type === 'object' && node.additionalProperties) return `map<${typeOf(node.additionalProperties)}>`;
   if (node.type) return node.type;
-  if (node.anyOf?.length) return node.anyOf.map(typeOf).join(' | ');
+  if (node.anyOf?.length) return node.anyOf.map(typeOf).join('、');
   return 'any';
 }
 
@@ -137,7 +142,7 @@ export function renderConfigDocs(schema: JsonSchemaNode): string {
   lines.push('| `KH_AGENT_ENABLED` / `KH_AGENT_PROVIDER` / `KH_AGENT_EXECUTABLE` / `KH_AGENT_MODEL` | Agent |');
   lines.push('| `KH_SCHEDULER_ENABLED` / `KH_GIT_ENABLED` | 调度器与 Git |');
   lines.push('| `*_GIT_TOKEN` 等 | 由 `space.git.auth.token_env` 指定的敏感值 |');
-  lines.push('| `AGENT_API_KEY` 等 | 由 `agent.pi.api_key_env` 指定的敏感值 |');
+  lines.push('| `AGENT_API_KEY` 等 | 由所选提供方的 `api_key_env` 指定的敏感值 |');
   lines.push('');
   return `${lines.join('\n')}\n`;
 }

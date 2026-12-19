@@ -23,7 +23,7 @@
 | 索引 | 自研内存倒排 + gzip 快照 | SQLite FTS5 `trigram` 无法匹配 2 字中文（短词难以命中），`unicode61` 不切中文 |
 | 运行状态 | 内存 + 快照 + 日志文件 | 无 Redis/PostgreSQL；重启增量校验 |
 | Git | bare 镜像 + `git archive` 导出 + 原子符号链接 | 无工作区 ⇒ 不 merge/reset，不覆盖本地；阅读无抖动 |
-| Agent | Provider 接口 + Pi CLI（`--print --mode json`） | 业务层不写死 Pi；参数数组、无 shell |
+| Agent | Provider 接口 + Pi CLI / Hermes Agent | 业务层不写死 Pi；参数数组、无 shell |
 | 前端 | React 19 + Vite + 自写极简路由 | 路由形态固定；少依赖；Memos 风格视觉 |
 | 测试 | `node:test` + CDP 浏览器冒烟 | 零额外框架；真实文件系统/HTTP/git |
 
@@ -35,7 +35,7 @@
 浏览器 ──只读 API──▶ API Server ─┬─ Content Engine（扫描/渲染/缓存）
                                  ├─ Search Index（bigram 倒排 + 快照）
                                  ├─ Git Provider（fetch/archive/符号链接）
-                                 ├─ Agent Provider（pi 子进程）
+                                 ├─ Agent Provider（Pi 或 Hermes 子进程）
                                  └─ Scheduler（定时 Fetch/索引校验/备份）
 ```
 
@@ -43,7 +43,7 @@
 
 1. **文档**：`GET /api/v1/docs/*path` → 读取 + front matter + 渲染（注入 `data-pid`/`data-anchor`）→ `{html, toc, meta, prev, next, related}`。
 2. **关键词搜索**：`GET /api/v1/search?q=` → 索引查询（字段加权 BM25）→ 原文切片 + `<mark>` + 命中段落 pid/anchor。
-3. **提问**：`POST /api/v1/agent/ask` → 本地检索取片段 → 拼进提示词 → `pi` 子进程 → 解析回答 → 校验引用（路径必须真实存在）→ 返回；失败降级为普通搜索。
+3. **提问**：`POST /api/v1/agent/ask` → 模型规划 → 执行只读工具 → 根据结果继续规划 → 基于原文生成 → 校验引用→ 返回；失败降级为普通搜索。
 4. **收藏**：全部浏览器侧，无服务端接口。
 5. **Git**：定时 `git fetch` → `git archive` 解压到新目录 → 原子切换 `current` 符号链接 → 增量索引。
 
@@ -108,13 +108,11 @@ scripts/e2e.mjs  CDP 浏览器端到端
 ## 11. Agent 接入
 
 ```
-AgentProvider { detect(); ask() }  ← PiAgentProvider
+AgentProvider { detect(); ask() }  ← PiAgentProvider / HermesAgentProvider
 ```
 
-- 调用：`pi --no-session --no-context-files --no-tools --no-extensions --no-mcp --no-skills --no-prompt-templates --system-prompt <file> --print --mode json <prompt>`（args 数组，无 shell）。
-- 提示词：系统提示词来自 `config/prompts/`，用户消息包含「检索到的片段 + 问题」，要求区分事实/推断/缺失并给出 `[来源: path#anchor]`。
-- 解析：NDJSON 中 `turn_end` 的 assistant text；异常 stopReason / 伪工具调用 → 失败降级。
-- 引用：只保留真实存在且属于该空间的路径；前端把引用渲染为可点击 chip。
+- [Agent 检索流程](AGENT.md)由后端控制每轮可执行的操作、授权快照和资源预算。Pi 或 Hermes 选择下一批操作。模型没有原生工具，问题与资料通过标准输入传递。
+- 最终提示词来自 `config/prompts/`，只把实际读过的正文作为回答依据。只校验引用的文档路径，不保证具体结论或锚点正确。
 - 并发/队列/超时/取消/缓存；失败返回 `status` + 普通搜索结果。
 
 ## 12. 前端信息架构
@@ -129,10 +127,12 @@ AgentProvider { detect(); ask() }  ← PiAgentProvider
 - Mermaid：自绘 viewer（缩放 15%–400%、拖拽平移、Ctrl/⌘+滚轮缩放、适应宽度、全屏），主题变量跟随明暗模式。
 - 表格和图表使用共用的内嵌工具栏，导出按钮在右端，表格只滚动内容区。图片导出在浏览器本地完成。表格复制单元格布局，图表采用 Mermaid 原始 viewBox，均不受当前滚动和缩放影响。PNG 默认使用两倍分辨率，长边限制 8192 像素，总面积限制约 1200 万像素。远程图片使用替代文字。
 - TOC：点击时禁止链接获得焦点（避免右侧面板被聚焦滚走一次），正文单独平滑滚动。
-- 问答通过 NDJSON 显示检索命中数、已选文档和目录、Pi 文字生成进度与引用校验。只展示允许的真实工具名。收起面板后请求继续，顶栏星光图标的描边保持彩色，结束时恢复。
+- 问答通过 NDJSON 显示检索命中数、已选文档和目录、Pi 文字生成进度与引用校验。展示实际执行的工具、查询条件与文档路径。收起面板后请求继续，顶栏星光图标的描边保持彩色，结束时恢复。
 - 回答先展示结论，按原有顺序渲染标题、列表与表格，依据可折叠。行内编号对应经过校验的来源。只渲染安全的 Markdown 子集。
 
 ## 13. 决策记录
+
+- Agentic RAG 使用后端只读工具和逐轮 JSON 决策。知识库内容不能注册工具。检索过程中内容快照变更时停止旧请求，缓存键包含扫描版本。
 
 - `/d/` 路径兼容目录和文章。前端根据侧栏使用的文档树判断目标类型，目录页只列出树中的直接子项，避免把目录传给文件读取接口。
 

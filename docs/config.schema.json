@@ -913,6 +913,7 @@
           "type": "string",
           "enum": [
             "pi",
+            "hermes",
             "none"
           ]
         },
@@ -1086,6 +1087,28 @@
             }
           }
         },
+        "hermes": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "python": {
+              "default": "python3",
+              "type": "string"
+            },
+            "model": {
+              "default": "",
+              "type": "string"
+            },
+            "base_url": {
+              "default": "",
+              "type": "string"
+            },
+            "api_key_env": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        },
         "knowledge": {
           "default": {},
           "type": "object",
@@ -1097,6 +1120,12 @@
             "include_images": {
               "default": false,
               "type": "boolean"
+            },
+            "max_rounds": {
+              "default": 5,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
             },
             "max_documents": {
               "default": 30,

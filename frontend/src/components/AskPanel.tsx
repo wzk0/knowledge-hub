@@ -163,8 +163,7 @@ export default function AskPanel({ busy, setBusy, hidden, initialQuery, onClose,
     try {
       const data = await api.ask(trimmed, controller.signal, event => {
         if (controller.signal.aborted) return;
-        setEvents(prev => [...prev.filter(item => item.stage !== event.stage ||
-          (item.stage === 'tool' && event.stage === 'tool' && item.tool !== event.tool)), event]);
+        setEvents(prev => [...prev.filter(item => item.stage === 'tool' || item.stage !== event.stage), event]);
       });
       if (controller.signal.aborted) return;
       setResult(data);
@@ -215,7 +214,7 @@ export default function AskPanel({ busy, setBusy, hidden, initialQuery, onClose,
               <strong>向知识库提问</strong>
               <span className={`ask-status${health?.available ? ' on' : ''}`}>
                 <span className="status-dot" aria-hidden="true" />
-                {statusText}
+                {health?.available && health.provider ? health.provider + " · " : ""}{statusText}
               </span>
             </div>
           </div>
@@ -274,7 +273,7 @@ export default function AskPanel({ busy, setBusy, hidden, initialQuery, onClose,
               <AlertIcon />
               <div>
                 <strong>Agent 当前不可用</strong>
-                <p>{health?.reason ?? '请检查服务器上的 pi 可执行文件与模型配置。'}</p>
+                <p>{health?.reason ?? '请检查服务器上的 Agent 和模型配置。'}</p>
                 <p className="muted small">仍可用关键词搜索：</p>
                 <Button icon={<SearchIcon />} variant="neutral" type="button" className="btn ghost small" onClick={() => onSearch(question.trim())}>
                   改用关键词搜索
@@ -307,7 +306,7 @@ export default function AskPanel({ busy, setBusy, hidden, initialQuery, onClose,
             </div>
           )}
 
-          {busy && <AskProgressView events={events} elapsed={elapsed} />}
+          {(busy || result || error) && <AskProgressView events={events} elapsed={elapsed} busy={busy} />}
 
           {result && <AskResultView result={result} onOpenHit={openHit} onSearch={onSearch} onCopy={copyAnswer} onClose={close} />}
         </div>

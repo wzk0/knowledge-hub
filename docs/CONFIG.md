@@ -120,7 +120,7 @@ search:
 ```yaml
 agent:
   enabled: false                 # 先确认 pi 可用再打开
-  provider: "pi"
+  provider: "pi"                 # pi / hermes / none
   default_timeout: "120s"
   max_concurrency: 2
   queue_size: 4
@@ -129,18 +129,25 @@ agent:
     model: ""                    # 例如 "ali/deepseek-v4.1-flash-1017"
     provider_name: ""            # 例如 "ali"
     api_key_env: ""              # 例如 "AGENT_API_KEY"
-    tools: []                    # 空 = --no-tools，只吃检索片段
+    tools: []                    # 必须为空，禁止通用工具
     sandbox: { enabled: false }  # true 时用 bwrap 进一步隔离
+  hermes:
+    python: "/opt/hermes/.venv/bin/python"
+    model: "your-model"
+    base_url: "http://127.0.0.1:8000/v1"
+    api_key_env: "HERMES_MODEL_KEY"
   knowledge:
+    max_rounds: 5
     max_documents: 30
     max_context_chars: 24000
   prompt:
     system_file: "./config/prompts/knowledge-assistant.md"
 ```
 
-- `tools` 为空时子进程 `--no-tools`，知识只通过检索片段进入提示词，**不给文件系统权限**。
-- 配置 `tools: [read]` 时会在 `data/tmp/agent/<job>` 建立只含授权空间的临时目录，并把 `cwd` 指向它。
-- 回答中的 `[来源: space/路径#锚点]` 会被校验：路径必须真实存在且属于授权空间，否则丢弃。
+- `agent.knowledge.max_rounds` 允许 1 至 10 轮，每轮最多执行 3 个工具，最后另一次生成回答。各轮共享 `default_timeout`。多轮推理会增加模型调用量。正文片段合计受 `max_context_chars` 限制。
+- Pi 强制使用 `--no-tools`，`tools`、`args` 和 `extra_args` 必须留空，`no_session` 和 `no_context_files` 必须开启。模型和密钥使用专用配置项。
+- 切换 Hermes 时设 `agent.provider: hermes`，使用能导入 `run_agent.AIAgent` 的 Python 虚拟环境，并填写模型名和推理服务地址。无需认证的本地服务可以留空 `api_key_env`。后端使用独立临时 HOME，不加载个人 Hermes 档案。启动探测会检查原生工具为空，不会发起付费推理。容器需自行提供对应的 Python 环境。
+- `agent.pi.working_directory` 是两个提供方共用的临时目录基址。详细流程与权限见 [检索工具](AGENT.md)。
 
 ### 日志与备份
 
@@ -176,7 +183,7 @@ backup:
 | `KH_AGENT_ENABLED` / `KH_AGENT_PROVIDER` / `KH_AGENT_EXECUTABLE` / `KH_AGENT_MODEL` | Agent |
 | `KH_SCHEDULER_ENABLED` / `KH_GIT_ENABLED` | 调度器 / Git |
 | `<任意名>_GIT_TOKEN` | 由 `space.git.auth.token_env` 指定 |
-| `AGENT_API_KEY` | 由 `agent.pi.api_key_env` 指定 |
+| `AGENT_API_KEY` | 由所选提供方的 `api_key_env` 指定 |
 
 敏感值只入环境变量，绝不写进配置文件；`/api/v1/*` 不会返回任何敏感值。
 

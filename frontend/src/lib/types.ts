@@ -174,11 +174,22 @@ export interface Citation {
   excerpt: string;
 }
 
-export type AskProgress =
-  | { stage: 'queued' | 'searching' | 'verifying' }
-  | { stage: 'reading'; total: number }
-  | { stage: 'generating'; count: number; documents: { title: string; directory: string }[] }
-  | { stage: 'tool'; tool: string }
+export interface ToolStep {
+  stage: 'tool';
+  round: number;
+  tool: 'list' | 'search' | 'fm' | 'outline' | 'related' | 'read';
+  target: string;
+  query?: string;
+  title?: string;
+  count: number;
+  offset: number;
+  blocked?: boolean;
+}
+
+export type AskProgress = ToolStep
+  | { stage: 'queued' | 'verifying' }
+  | { stage: 'planning'; round: number }
+  | { stage: 'generating'; count: number }
   | { stage: 'writing'; characters: number };
 
 export interface AskResult {

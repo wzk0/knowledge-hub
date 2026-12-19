@@ -128,7 +128,16 @@
 ```
 
 ### `POST /agent/ask`
-可选请求头 `Accept: application/x-ndjson` 启用逐行进度。每行是 `{ "type": "progress", "progress": { "stage": "searching" } }` 或最终的 `{ "type": "result", "result": ... }`。进度包括排队、检索、命中数、最多六篇入选文档的目录和标题、Pi 实际报告的只读工具名与已生成字符数、引用校验。缓存命中可直接返回结果。普通 JSON 请求保持原有格式，客户端也兼容未开启流式输出的站点。
+可选请求头 `Accept: application/x-ndjson` 启用逐行进度，普通 JSON 请求保持原有结果格式。以下为一次检索中的部分事件。
+
+```json
+{"type":"progress","progress":{"stage":"planning","round":1}}
+{"type":"progress","progress":{"stage":"tool","round":1,"tool":"search","target":"收藏迁移","count":2,"offset":0}}
+{"type":"progress","progress":{"stage":"tool","round":2,"tool":"read","target":"Guide/02-收藏迁移.md","title":"换浏览器时怎样带走收藏","count":499,"offset":0}}
+```
+
+`tool` 为 list、search、fm、outline、related 或 read。target 是实际查询条件或库内相对路径，count 是本页返回项数，read 表示读取的字符数。被拒绝的请求仅显示工具名和 `blocked: true`，目标为空。其他阶段包括 queued、generating、writing、verifying。最后一行是 `{"type":"result","result": ...}`。命中缓存时直接返回结果，不重放上次的工具事件。
+
 
 请求：`{ "question": "文档无法检索怎么排查？" }`
 ```json

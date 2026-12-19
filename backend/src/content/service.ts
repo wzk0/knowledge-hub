@@ -166,6 +166,10 @@ export class ContentService {
     return this.rootOverrides.get(spaceId) ?? space.root;
   }
 
+  isCurrent(snapshot: SpaceSnapshot): boolean {
+    return this.snapshots.get(snapshot.spaceId) === snapshot;
+  }
+
   invalidate(spaceId?: string): void {
     if (spaceId) this.snapshots.delete(spaceId);
     else this.snapshots.clear();
@@ -313,18 +317,18 @@ export class ContentService {
     return result;
   }
 
-  async read(spaceId: string, rel: string): Promise<DocContent> {
+  async read(spaceId: string, rel: string, opts: { agent?: boolean } = {}): Promise<DocContent> {
     const space = this.space(spaceId);
     if (!space) throw new PathError(`unknown space: ${spaceId}`, 'UNKNOWN_SPACE');
     const root = this.rootFor(spaceId);
     const abs = safeResolve(root, rel, {
       mustExist: true,
-      rejectSymlinkEscape: this.config.security.paths.reject_symlinks_outside_root,
-      followSymlinks: this.config.security.paths.follow_symlinks,
+      rejectSymlinkEscape: opts.agent || this.config.security.paths.reject_symlinks_outside_root,
+      followSymlinks: !opts.agent && this.config.security.paths.follow_symlinks,
     });
     const stat = await fsp.stat(abs);
     if (!stat.isFile()) throw new PathError('not a file', 'NOT_FOUND');
-    if (stat.size > this.config.performance.max_document_read_size) {
+    if (stat.size > this.config.performance.max_document_read_size || (opts.agent && stat.size > this.config.agent.knowledge.max_file_bytes)) {
       throw new PathError(`文档超过读取上限 (${stat.size} bytes)`, 'TOO_LARGE');
     }
     const raw = await fsp.readFile(abs, 'utf8');

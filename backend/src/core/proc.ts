@@ -103,6 +103,8 @@ export function runCommand(command: string, args: string[], options: RunOptions 
       stderr += `\n${err.message}`;
     });
     if (options.stdin !== undefined) {
+      // A provider can exit or be cancelled before consuming the prompt.
+      child.stdin?.on('error', () => {});
       child.stdin?.end(options.stdin);
     } else {
       child.stdin?.end();

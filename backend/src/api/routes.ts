@@ -324,7 +324,7 @@ export function buildApiRouter(runtime: Runtime): Router {
             question,
             signal: controller.signal,
             onProgress: progress => {
-              if (!res.destroyed && !res.writableNeedDrain) res.write(JSON.stringify({ type: 'progress', progress }) + '\n');
+              if (!res.destroyed && (progress.stage !== 'writing' || !res.writableNeedDrain)) res.write(JSON.stringify({ type: 'progress', progress }) + '\n');
             },
           });
           if (!res.destroyed) res.end(JSON.stringify({ type: 'result', result }) + '\n');
